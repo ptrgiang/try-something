@@ -9,8 +9,21 @@ import { plainText, validateSubmission, type FieldErrors } from "./validation";
 import { assertPublicHttpUrl } from "./url";
 import { isToolImageKey, storeToolImage } from "./tool-image";
 import { fetchMetadata } from "./metadata";
+import { hasWarnings, listingWarnings, type ListingWarnings } from "./listing-lint";
 
-export type FormOutcome = { ok: true; id: string } | { ok: false; errors: FieldErrors; values: Record<string, string> };
+export type FormOutcome =
+  | { ok: true; id: string }
+  | { ok: false; errors: FieldErrors; values: Record<string, string>; warnings?: ListingWarnings };
+
+/**
+ * The form's soft checks, for posts that skipped them (no JS). Runs before the bot check and rate limit,
+ * so being sent back to reword costs the submitter nothing. "Send as is" posts acceptWarnings=1.
+ */
+function unheededWarnings(form: FormData, values: Record<string, string>): ListingWarnings | null {
+  if (form.get("acceptWarnings") === "1") return null;
+  const warnings = listingWarnings(values);
+  return hasWarnings(warnings) ? warnings : null;
+}
 
 const FIELDS = ["origin", "url", "name", "tagline", "tryThis", "why", "category", "tags", "makerName", "makerUrl", "metaTitle", "metaDescription", "metaFavicon", "metaImage"];
 
@@ -71,10 +84,12 @@ export async function handleCreate(env: CloudflareEnv, request: Request, user: S
   const values = formValues(form);
   const tooMany = openSubmissionsBlock(await openSubmissionCount(env.DB, user.id), user.role);
   if (tooMany) return { ok: false, errors: { form: tooMany }, values };
-  const blocked = await guard(env, request, user, form);
-  if (blocked) return { ok: false, errors: { form: blocked }, values };
   const result = validateSubmission(values);
   if (!result.ok) return { ok: false, errors: result.errors, values };
+  const warnings = unheededWarnings(form, values);
+  if (warnings) return { ok: false, errors: {}, values, warnings };
+  const blocked = await guard(env, request, user, form);
+  if (blocked) return { ok: false, errors: { form: blocked }, values };
   const dup = await findDuplicate(env.DB, result.value.canonicalKey);
   if (dup) {
     const msg = dup.kind === "tool" ? `This tool is already listed at /tools/${dup.slug}.` : "This URL is already waiting for review. Thanks for spotting it too!";
@@ -104,10 +119,12 @@ export async function handleEdit(
   const values = formValues(form);
   if (sub.user_id !== user.id) return { ok: false, errors: { form: "Not your submission." }, values };
   if (!ownerCanEdit(sub.status)) return { ok: false, errors: { form: "This submission can't be edited any more." }, values };
-  const blocked = await guard(env, request, user, form);
-  if (blocked) return { ok: false, errors: { form: blocked }, values };
   const result = validateSubmission(values);
   if (!result.ok) return { ok: false, errors: result.errors, values };
+  const warnings = unheededWarnings(form, values);
+  if (warnings) return { ok: false, errors: {}, values, warnings };
+  const blocked = await guard(env, request, user, form);
+  if (blocked) return { ok: false, errors: { form: blocked }, values };
   const dup = await findDuplicate(env.DB, result.value.canonicalKey, sub.id);
   if (dup) return { ok: false, errors: { url: "Another listing or submission already uses this URL." }, values };
   // Editing a needs_changes submission resubmits it for review.

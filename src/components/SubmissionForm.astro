@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import Icon from "./Icon.astro";
 import { CATEGORIES, TEXT_LIMITS, type FieldErrors } from "../lib/validation";
 import { TOOL_IMAGE_MAX_BYTES, TOOL_IMAGE_TARGET_SIDE } from "../lib/tool-image";
+import { LINT_FIELDS, type LintField, type ListingWarnings } from "../lib/listing-lint";
 
 interface Props {
   values?: Record<string, string>;
@@ -11,8 +12,10 @@ interface Props {
   withMetadata?: boolean;
   /** URL of the cover already uploaded with this submission, when editing. */
   currentCover?: string | null;
+  /** Soft checks the server found because the post skipped the browser's (see lib/listing-lint.ts). */
+  warnings?: ListingWarnings;
 }
-const { values = {}, errors = {}, submitLabel, withMetadata = true, currentCover = null } = Astro.props;
+const { values = {}, errors = {}, submitLabel, withMetadata = true, currentCover = null, warnings = {} } = Astro.props;
 const uploads = Boolean(env.TOOL_IMAGES);
 const v = (k: string) => values[k] ?? "";
 // Field errors are also listed at the top, in form order, each linking to its field.
@@ -32,6 +35,8 @@ const FIELD_LABELS: Partial<Record<FieldKey, string>> = {
 const fieldErrors = (Object.keys(FIELD_LABELS) as FieldKey[]).filter((k) => errors[k]);
 const invalid = (k: FieldKey) => (errors[k] ? "true" : undefined);
 const describedBy = (...ids: (string | false | undefined)[]) => ids.filter(Boolean).join(" ") || undefined;
+const WARNING_LABELS: Record<LintField, string> = { name: "Product name", tagline: "One-line description", tryThis: "What to try", why: "Why it's worth trying", tags: "Tags" };
+const warned = LINT_FIELDS.filter((k) => warnings[k]);
 // Shown until a category is picked; then the picked category's blurb replaces it.
 const CATEGORY_HINT = "Pick what it is. Build is for developer tools; games go in Play.";
 let step = 0;
@@ -93,29 +98,33 @@ const nextStep = () => ++step;
     <h2 class="form-step" id="step-details"><span>{nextStep()}</span>The details</h2>
     <div class="field">
       <label for="name">Product name</label>
-      <input id="name" name="name" type="text" value={v("name")} required data-max={TEXT_LIMITS.name} aria-invalid={invalid("name")} aria-describedby={describedBy(errors.name && "name-error")} />
+      <input id="name" name="name" type="text" value={v("name")} required data-max={TEXT_LIMITS.name} aria-invalid={invalid("name")} aria-describedby={describedBy(errors.name && "name-error", "name-warning")} />
       {errors.name && <p class="error" id="name-error">{errors.name}</p>}
+      <p class="field-warning" id="name-warning" data-warning-for="name" hidden={!warnings.name}>{warnings.name?.join(" ")}</p>
     </div>
 
     <div class="field">
       <label for="tagline">One-line description</label>
-      <p class="hint" id="tagline-hint">What it is, in plain words.</p>
-      <input id="tagline" name="tagline" type="text" value={v("tagline")} required data-max={TEXT_LIMITS.tagline} aria-invalid={invalid("tagline")} aria-describedby={describedBy("tagline-hint", errors.tagline && "tagline-error")} />
+      <p class="hint" id="tagline-hint">What someone does with it, in one plain sentence. Leave out "free", sign-up and pricing; the tool page shows those.</p>
+      <input id="tagline" name="tagline" type="text" value={v("tagline")} required data-max={TEXT_LIMITS.tagline} placeholder="e.g. Put a numbered grid on a photo so you can copy it square by square." aria-invalid={invalid("tagline")} aria-describedby={describedBy("tagline-hint", errors.tagline && "tagline-error", "tagline-warning")} />
       {errors.tagline && <p class="error" id="tagline-error">{errors.tagline}</p>}
+      <p class="field-warning" id="tagline-warning" data-warning-for="tagline" hidden={!warnings.tagline}>{warnings.tagline?.join(" ")}</p>
     </div>
 
     <div class="field">
       <label for="tryThis">What can someone try in 30 seconds?</label>
       <p class="hint" id="tryThis-hint">One concrete thing to do as soon as the page opens.</p>
-      <textarea id="tryThis" name="tryThis" rows="3" required data-max={TEXT_LIMITS.tryThis} placeholder="e.g. Paste some JSON and watch it turn into a graph." aria-invalid={invalid("tryThis")} aria-describedby={describedBy("tryThis-hint", errors.tryThis && "tryThis-error")}>{v("tryThis")}</textarea>
+      <textarea id="tryThis" name="tryThis" rows="3" required data-max={TEXT_LIMITS.tryThis} placeholder="e.g. Paste some JSON and watch it turn into a graph." aria-invalid={invalid("tryThis")} aria-describedby={describedBy("tryThis-hint", errors.tryThis && "tryThis-error", "tryThis-warning")}>{v("tryThis")}</textarea>
       {errors.tryThis && <p class="error" id="tryThis-error">{errors.tryThis}</p>}
+      <p class="field-warning" id="tryThis-warning" data-warning-for="tryThis" hidden={!warnings.tryThis}>{warnings.tryThis?.join(" ")}</p>
     </div>
 
     <div class="field">
       <label for="why">Why is it worth trying? <span class="optional">Optional</span></label>
-      <p class="hint" id="why-hint">What makes it stand out, in a sentence or two.</p>
-      <textarea id="why" name="why" rows="3" data-max={TEXT_LIMITS.why} aria-invalid={invalid("why")} aria-describedby={describedBy("why-hint", errors.why && "why-error")}>{v("why")}</textarea>
+      <p class="hint" id="why-hint">What makes it stand out, in a sentence or two. Prices, plans and limits belong on your site.</p>
+      <textarea id="why" name="why" rows="3" data-max={TEXT_LIMITS.why} aria-invalid={invalid("why")} aria-describedby={describedBy("why-hint", errors.why && "why-error", "why-warning")}>{v("why")}</textarea>
       {errors.why && <p class="error" id="why-error">{errors.why}</p>}
+      <p class="field-warning" id="why-warning" data-warning-for="why" hidden={!warnings.why}>{warnings.why?.join(" ")}</p>
     </div>
 
     <div class="field-row">
@@ -129,8 +138,9 @@ const nextStep = () => ++step;
         {errors.category && <p class="error" id="category-error">{errors.category}</p>}
       </div>
       <div class="field">
-        <label for="tags">Tags <span class="optional">Optional, up to 5</span></label>
-        <input id="tags" name="tags" type="text" value={v("tags")} maxlength="140" placeholder="svg, generative, music" />
+        <label for="tags">Tags <span class="optional">2 or 3 help people find it, up to 5</span></label>
+        <input id="tags" name="tags" type="text" value={v("tags")} maxlength="140" placeholder="svg, generative, music" aria-describedby="tags-warning" />
+        <p class="field-warning" id="tags-warning" data-warning-for="tags" hidden={!warnings.tags}>{warnings.tags?.join(" ")}</p>
       </div>
     </div>
   </section>
@@ -183,6 +193,15 @@ const nextStep = () => ++step;
   <input type="hidden" name="metaFavicon" value={v("metaFavicon")} />
   <input type="hidden" name="metaImage" value={v("metaImage")} />
 
+  {/* Filled by the script on submit, or by the server when the post skipped it. */}
+  <div class="warning-summary" data-warning-summary tabindex="-1" hidden={warned.length === 0}>
+    <p><strong>Editors usually ask for a change here.</strong> Fix it now and it can go live sooner, or send it as it is.</p>
+    <ul data-warning-list>
+      {warned.map((k) => <li><a href={`#${k}`}>{WARNING_LABELS[k]}</a>: {warnings[k]!.join(" ")}</li>)}
+    </ul>
+    <button class="btn" type="submit" name="acceptWarnings" value="1">Send as is</button>
+  </div>
+
   <div class="form-footer">
     <div class="cf-turnstile" data-sitekey={env.TURNSTILE_SITE_KEY} data-action="submit"></div>
     <div class="form-submit">
@@ -194,6 +213,7 @@ const nextStep = () => ++step;
 <script is:inline src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 <script>
   import "../scripts/char-count";
+  import { hasWarnings, LINT_FIELDS, listingWarnings, type LintField, type ListingWarnings } from "../lib/listing-lint";
 
   const form = document.querySelector<HTMLFormElement>("[data-submission-form]");
   const btn = form?.querySelector<HTMLButtonElement>("[data-fetch-meta]");
@@ -288,6 +308,59 @@ const nextStep = () => ++step;
     }
   });
 
+  // Soft checks (lib/listing-lint.ts): a field shows its warning once it's been left, and the first
+  // submit lists them all with a "Send as is" button. They never block a post on their own.
+  const LINT_LABELS: Record<LintField, string> = { name: "Product name", tagline: "One-line description", tryThis: "What to try", why: "Why it's worth trying", tags: "Tags" };
+  const summary = form?.querySelector<HTMLElement>("[data-warning-summary]");
+  const summaryList = summary?.querySelector<HTMLElement>("[data-warning-list]");
+  const touched = new Set<LintField>(LINT_FIELDS.filter((k) => !form?.querySelector<HTMLElement>(`[data-warning-for="${k}"]`)?.hidden));
+  const lint = () => listingWarnings(Object.fromEntries(LINT_FIELDS.map((k) => [k, field(k)?.value ?? ""])));
+  const renderWarnings = (w: ListingWarnings) => {
+    for (const k of LINT_FIELDS) {
+      const el = form?.querySelector<HTMLElement>(`[data-warning-for="${k}"]`);
+      if (!el) continue;
+      const show = Boolean(w[k]) && touched.has(k);
+      el.textContent = show ? w[k]!.join(" ") : "";
+      el.hidden = !show;
+    }
+    if (!summary || !summaryList || summary.hidden) return;
+    if (!hasWarnings(w)) {
+      summary.hidden = true;
+      return;
+    }
+    summaryList.replaceChildren(
+      ...LINT_FIELDS.filter((k) => w[k]).map((k) => {
+        const li = document.createElement("li");
+        const a = document.createElement("a");
+        a.href = `#${k}`;
+        a.textContent = LINT_LABELS[k];
+        li.appendChild(a);
+        li.appendChild(document.createTextNode(`: ${w[k]!.join(" ")}`));
+        return li;
+      }),
+    );
+  };
+  for (const k of LINT_FIELDS) {
+    const el = field(k);
+    el?.addEventListener("change", () => {
+      touched.add(k);
+      renderWarnings(lint());
+    });
+    // Once shown, a warning clears as the text is fixed.
+    el?.addEventListener("input", () => touched.has(k) && renderWarnings(lint()));
+  }
+  form?.addEventListener("submit", (e) => {
+    if (e.defaultPrevented || !summary) return;
+    if ((e.submitter as HTMLButtonElement | null)?.name === "acceptWarnings") return;
+    const w = lint();
+    for (const k of LINT_FIELDS) touched.add(k);
+    if (!hasWarnings(w)) return;
+    e.preventDefault();
+    summary.hidden = false;
+    renderWarnings(w);
+    summary.focus();
+  });
+
   btn?.addEventListener("click", async () => {
     const url = field("url")?.value.trim();
     if (!status) return;
@@ -322,6 +395,10 @@ const nextStep = () => ++step;
       if (tagline && !tagline.value && data.description) tagline.value = data.description;
       name?.dispatchEvent(new Event("input"));
       tagline?.dispatchEvent(new Event("input"));
+      // A page's own description is usually search copy, so check it straight away.
+      touched.add("name");
+      touched.add("tagline");
+      renderWarnings(lint());
       field("metaTitle")!.value = data.title ?? "";
       field("metaDescription")!.value = data.description ?? "";
       field("metaFavicon")!.value = data.favicon ?? "";

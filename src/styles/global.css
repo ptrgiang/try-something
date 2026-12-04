@@ -1796,6 +1796,45 @@ fieldset.field {
 .error-summary a {
   color: inherit;
 }
+/* Soft listing checks (lib/listing-lint.ts): amber, because they warn and never block. */
+.field .field-warning {
+  color: #93370d;
+  font-size: 14px;
+  font-weight: 600;
+  margin-top: 6px;
+}
+.warning-summary {
+  background: #fffaeb;
+  border: 1px solid #fedf89;
+  border-radius: 12px;
+  padding: 12px 16px;
+}
+.warning-summary:focus {
+  outline: 2px solid #dc6803;
+  outline-offset: 2px;
+}
+.warning-summary p {
+  margin: 0;
+}
+.warning-summary ul,
+.listing-check ul {
+  margin: 8px 0 12px;
+  padding-left: 20px;
+}
+.warning-summary li + li,
+.listing-check li + li {
+  margin-top: 4px;
+}
+.warning-summary a {
+  color: inherit;
+  font-weight: 600;
+}
+.listing-check p {
+  margin: 0;
+}
+.listing-check ul {
+  margin-bottom: 0;
+}
 .dropzone {
   position: relative;
   display: grid;

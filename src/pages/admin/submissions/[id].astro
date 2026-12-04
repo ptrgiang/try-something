@@ -4,6 +4,7 @@ import Base from "../../../layouts/Base.astro";
 import { applyModeration, findDuplicate, getSubmission, submissionHistory } from "../../../lib/db";
 import { isModerator, moderatorTransition, STATUS_LABELS, type ModeratorAction } from "../../../lib/moderation";
 import { plainText } from "../../../lib/validation";
+import { LINT_FIELDS, listingWarnings } from "../../../lib/listing-lint";
 
 const user = Astro.locals.user;
 if (!user) return Astro.redirect(`/login?next=${encodeURIComponent(Astro.url.pathname)}`);
@@ -40,6 +41,10 @@ sub = (await getSubmission(env.DB, sub.id))!;
 const history = await submissionHistory(env.DB, sub.id);
 const dup = await findDuplicate(env.DB, sub.canonical_key, sub.id);
 const own = sub.user_id === user.id;
+// The submit form's soft checks, so the usual fixes are spotted before writing a "needs changes" note.
+const LINT_LABELS = { name: "Name", tagline: "Description", tryThis: "Try in 30 seconds", why: "Why", tags: "Tags" } as const;
+const lint = listingWarnings({ name: sub.name, tagline: sub.tagline, tryThis: sub.try_this, why: sub.why, tags: sub.tags });
+const lintNotes = LINT_FIELDS.filter((k) => lint[k]).map((k) => [LINT_LABELS[k], lint[k]!] as const);
 const meta = sub.source_meta as { title?: string | null; description?: string | null; favicon?: string | null };
 const submitter = await env.DB.prepare(`SELECT name, email FROM "user" WHERE id = ?`).bind(sub.user_id).first<{ name: string; email: string }>();
 const can = (a: ModeratorAction) => moderatorTransition(user, sub!, a, "reason ok").ok;
@@ -99,6 +104,12 @@ const can = (a: ModeratorAction) => moderatorTransition(user, sub!, a, "reason o
       <section class="panel">
         <h2 class="section-title">Decision</h2>
         <p class="muted small-note">Before approving: open the URL, do the 30-second try yourself, check the description is accurate and the credit is fair.</p>
+        {lintNotes.length > 0 && (
+          <div class="notice listing-check">
+            <p><strong>Listing check</strong> · the submit form flags these (submitters can still send as is):</p>
+            <ul>{lintNotes.map(([field, messages]) => <li><strong>{field}</strong>: {messages.join(" ")}</li>)}</ul>
+          </div>
+        )}
         <form method="post" class="form">
           <div class="field">
             <label for="reason">Reason / note to submitter</label>

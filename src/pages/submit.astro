@@ -7,16 +7,19 @@ import { openSubmissionCount } from "../lib/db";
 import { openSubmissionsBlock } from "../lib/moderation";
 import { handleCreate } from "../lib/submissions";
 import type { FieldErrors } from "../lib/validation";
+import type { ListingWarnings } from "../lib/listing-lint";
 
 const user = Astro.locals.user;
 let errors: FieldErrors = {};
 let values: Record<string, string> = {};
+let warnings: ListingWarnings = {};
 if (Astro.request.method === "POST") {
   if (!user) return Astro.redirect("/login?next=/submit", 303);
   const outcome = await handleCreate(env, Astro.request, user);
   if (outcome.ok) return Astro.redirect(`/me/submissions?submitted=${outcome.id}`, 303);
   errors = outcome.errors;
   values = outcome.values;
+  warnings = outcome.warnings ?? {};
   Astro.response.status = 400;
 }
 // Say so before the form is filled in, not after; handleCreate enforces the same limit.
@@ -36,7 +39,7 @@ const openBlock = user ? openSubmissionsBlock(await openSubmissionCount(env.DB, 
       </div>
     ) : user ? (
       <div class="split submit-split">
-        <div class="split-main"><SubmissionForm values={values} errors={errors} submitLabel="Submit for review" /></div>
+        <div class="split-main"><SubmissionForm values={values} errors={errors} warnings={warnings} submitLabel="Submit for review" /></div>
         <aside class="split-side" aria-label="How review works">
           {/* The fixes editors ask for most often. On phones this card moves above the form. */}
           <div class="side-card submit-checklist">
@@ -44,7 +47,7 @@ const openBlock = user ? openSubmissionsBlock(await openSubmissionCount(env.DB, 
             <ul class="checklist" aria-labelledby="before-you-send">
               <li><Icon name="check" /><span>It works in the browser right away: <strong>no account, credits or payment</strong> for the first try.</span></li>
               <li><Icon name="check" /><span>The link is the product's <strong>official site</strong>, not an article or a store page.</span></li>
-              <li><Icon name="check" /><span>"What to try" is <strong>one full sentence</strong> about something to do in 30 seconds.</span></li>
+              <li><Icon name="check" /><span>The description and "What to try" are each <strong>one plain sentence</strong>: what it does, then one thing to do in 30 seconds. No "free", sign-up or pricing; the tool page shows those.</span></li>
               <li><Icon name="check" /><span>The cover is a <strong>clean screenshot</strong> of the tool in use, with no black bars or watermark. Or leave it out and we use the site's share image.</span></li>
               <li><Icon name="check" /><span>The category says <strong>what it is</strong> (Build is for developer tools), plus a few tags.</span></li>
             </ul>

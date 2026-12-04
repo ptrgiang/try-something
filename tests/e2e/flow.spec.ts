@@ -238,6 +238,7 @@ test("moderator cannot approve their own submission", async ({ page }) => {
   await page.getByLabel("One-line description").fill("Something the moderator made");
   await page.getByLabel(/try in 30 seconds/).fill("Click the big button");
   await page.getByLabel("Category").selectOption("fun");
+  await page.getByLabel(/^Tags/).fill("button, e2e");
   await waitForTurnstile(page);
   await page.getByRole("button", { name: "Submit for review" }).click();
   await expect(page).toHaveURL(/\/me\/submissions/);
@@ -263,6 +264,7 @@ test("admin can approve their own submission", async ({ page }) => {
   await page.getByLabel("One-line description").fill("Something the admin made");
   await page.getByLabel(/try in 30 seconds/).fill("Click the big button");
   await page.getByLabel("Category").selectOption("fun");
+  await page.getByLabel(/^Tags/).fill("button, e2e");
   await waitForTurnstile(page);
   await page.getByRole("button", { name: "Submit for review" }).click();
   await expect(page).toHaveURL(/\/me\/submissions/);
@@ -275,6 +277,63 @@ test("admin can approve their own submission", async ({ page }) => {
     `SELECT t.status, t.submitted_by AS by FROM tool t JOIN submission s ON s.tool_id = t.id WHERE s.id = '${id}'`,
   );
   expect(row).toEqual({ status: "published", by: "e2e-admin" });
+});
+
+test("listing checks warn before the post, clear as the text is fixed, and can be sent as is", async ({ page }) => {
+  await signIn(page, submitter);
+  await page.goto("/submit");
+  await page.getByLabel("I made this").check();
+  await page.getByLabel("Official URL").fill("https://example.org/e2e-lint");
+  await page.getByLabel("Product name").fill("E2E Lint Pad");
+  const tagline = page.getByLabel("One-line description");
+  await tagline.fill("Free sketch pad: draw, erase, export");
+  await tagline.blur();
+  await expect(page.locator("#tagline-warning")).toContainText('Leave out "free"');
+  await expect(page.locator("#tagline-warning")).toContainText("one plain sentence");
+  await page.getByLabel(/try in 30 seconds/).fill("Draw a circle and erase half of it.");
+  await page.getByLabel("Category").selectOption("create");
+  await waitForTurnstile(page);
+
+  const count = () => sqlJson<{ n: number }>("SELECT COUNT(*) AS n FROM submission WHERE name = 'E2E Lint Pad'")[0].n;
+  await page.getByRole("button", { name: "Submit for review" }).click();
+  const summary = page.locator("[data-warning-summary]");
+  await expect(summary).toBeFocused();
+  await expect(summary).toContainText("One-line description");
+  await expect(summary).toContainText("Tags");
+  await expect(page).toHaveURL(/\/submit$/);
+  expect(count()).toBe(0);
+
+  // Fixing the text clears its warning while typing; the summary keeps what's left.
+  await tagline.fill("Draw on a blank page and export it as a PNG.");
+  await expect(page.locator("#tagline-warning")).toBeHidden();
+  await expect(summary).not.toContainText("One-line description");
+  await expect(summary).toContainText("Tags");
+
+  await page.getByRole("button", { name: "Send as is" }).click();
+  await expect(page).toHaveURL(/\/me\/submissions\?submitted=/);
+  expect(count()).toBe(1);
+});
+
+test("a post that skipped the browser's checks gets them from the server", async ({ page }) => {
+  await signIn(page, submitter);
+  await page.goto("/submit");
+  const form = {
+    origin: "found",
+    url: "https://example.org/e2e-lint-nojs",
+    name: "E2E NoJS | Best Pad",
+    tagline: "Free online pad, no sign-up",
+    tryThis: "Draw a circle and erase half of it.",
+    category: "create",
+    tags: "",
+  };
+  const res = await page.request.post("/submit", { headers: { origin: new URL(page.url()).origin }, multipart: form });
+  expect(res.status()).toBe(400);
+  const html = await res.text();
+  expect(html).toContain("Editors usually ask for a change here.");
+  expect(html).toContain("Use just the product name");
+  expect(html).toContain("Add two or three tags");
+  // Refused before the bot check, so nothing is stored and no rate-limit slot is spent.
+  expect(sqlJson<{ n: number }>("SELECT COUNT(*) AS n FROM submission WHERE url = 'https://example.org/e2e-lint-nojs'")[0].n).toBe(0);
 });
 
 test("over-long text stays whole, is flagged, and blocks the post instead of being cut", async ({ page }) => {
@@ -304,6 +363,7 @@ test("the submit page lists the common fixes and says what the picked category i
   const checklist = page.getByRole("list", { name: "Before you send" });
   await expect(checklist).toContainText("no account, credits or payment");
   await expect(checklist).toContainText("Build is for developer tools");
+  await expect(checklist).toContainText('No "free", sign-up or pricing');
 
   const hint = page.locator("#category-hint");
   await expect(hint).toHaveText("Pick what it is. Build is for developer tools; games go in Play.");

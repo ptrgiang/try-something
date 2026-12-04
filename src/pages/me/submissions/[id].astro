@@ -6,6 +6,7 @@ import { getSubmission, auditStmt } from "../../../lib/db";
 import { ownerCanEdit, ownerTransition, STATUS_LABELS } from "../../../lib/moderation";
 import { handleEdit } from "../../../lib/submissions";
 import type { FieldErrors } from "../../../lib/validation";
+import type { ListingWarnings } from "../../../lib/listing-lint";
 import { nowIso } from "../../../lib/util";
 
 const user = Astro.locals.user;
@@ -15,6 +16,7 @@ const sub = await getSubmission(env.DB, Astro.params.id ?? "");
 if (!sub || sub.user_id !== user.id) return Astro.rewrite("/404");
 
 let errors: FieldErrors = {};
+let warnings: ListingWarnings = {};
 let values: Record<string, string> = {
   origin: sub.origin,
   url: sub.url,
@@ -45,6 +47,7 @@ if (Astro.request.method === "POST") {
     if (outcome.ok) return Astro.redirect("/me/submissions", 303);
     errors = outcome.errors;
     values = outcome.values;
+    warnings = outcome.warnings ?? {};
     Astro.response.status = 400;
   }
 }
@@ -62,7 +65,7 @@ const canWithdraw = ownerTransition(user.id, sub, "withdraw").ok;
     )}
     {editable ? (
       <div class="submit-body">
-        <SubmissionForm values={values} errors={errors} submitLabel={sub.status === "needs_changes" ? "Save & resubmit for review" : "Save changes"} withMetadata={false} currentCover={sub.image_key ? `/media/submission/${sub.id}` : null} />
+        <SubmissionForm values={values} errors={errors} warnings={warnings} submitLabel={sub.status === "needs_changes" ? "Save & resubmit for review" : "Save changes"} withMetadata={false} currentCover={sub.image_key ? `/media/submission/${sub.id}` : null} />
       </div>
     ) : (
       <dl class="kv panel submit-body">
