@@ -4,6 +4,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-04
+
+Listing checks on the submit form
+
 ### Added
 
 - Listing checks on `/submit` and when resubmitting: the form warns about the fixes editors ask for most (a description with "free", sign-up or privacy notes, a colon or a list of features; a tagline after the product name; a link in "What to try"; prices or credits in "Why"; no tags). Each field shows its warning once it's left, and the first submit lists them all with **Send as is**, so a warning never blocks a post. Posts without JavaScript get the same list from the server before the bot check. The moderator's review page shows the same checks.
