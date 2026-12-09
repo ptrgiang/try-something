@@ -13,7 +13,7 @@ import ListPicker from "../../components/ListPicker.astro";
 import { collectionsForTool, countComments, getPublishedTool, isFollowing, listComments, publishedUpdates, relatedTools, topDays } from "../../lib/db";
 import { CATEGORIES, factsSentence, TOOL_ACCOUNTS, TOOL_PRICES } from "../../lib/validation";
 import { displayHost, outboundUrl } from "../../lib/url";
-import { crumbsLd, SITE, toolPageLd, toolTitle, type LdNode } from "../../lib/seo";
+import { crumbsLd, endSentence, SITE, toolPageLd, toolTitle, type LdNode } from "../../lib/seo";
 import { toolCard } from "../../lib/og";
 
 const tool = await getPublishedTool(env.DB, Astro.params.slug ?? "");
@@ -69,12 +69,12 @@ const jsonLd: LdNode[] = [
 ];
 const pageTitle = toolTitle(tool.name, tool.tagline, category?.noun ?? "web tool", tool.price === "free");
 const factLine = factsSentence(tool.price, tool.account);
-const pageDescription = `${tool.tagline}${factLine ? ` ${factLine}` : ""} Try it: ${tool.try_this}${tool.maker_name ? ` Made by ${tool.maker_name}.` : ""}`;
+const pageDescription = `${endSentence(tool.tagline)}${factLine ? ` ${factLine}` : ""} Try it: ${endSentence(tool.try_this)}${tool.maker_name ? ` Made by ${tool.maker_name}.` : ""}`;
 jsonLd.push(
   toolPageLd({ path: `/tools/${tool.slug}`, name: pageTitle, description: pageDescription, published: tool.published_at, modified: tool.updated_at, about: `${SITE}/tools/${tool.slug}#app` }),
 );
 ---
-<Base title={pageTitle} description={pageDescription} path={`/tools/${tool.slug}`} ogType="article" jsonLd={jsonLd} og={toolCard(tool, category?.label)}>
+<Base title={pageTitle} brand={false} description={pageDescription} path={`/tools/${tool.slug}`} ogType="article" jsonLd={jsonLd} og={toolCard(tool, category?.label)}>
   <div class:list={["detail-layout", { "has-dock": commentsOn }]} data-surface="direct">
     <article class="detail" data-tool-id={tool.id}>
       <div class="detail-head">

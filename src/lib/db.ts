@@ -475,18 +475,21 @@ export const TAG_INDEX_MIN = 5;
 
 export async function sitemapEntries(db: D1Database) {
   const tools = await db
-    .prepare(`SELECT id, slug, name, updated_at, image_url, image_key FROM tool WHERE status = 'published' ORDER BY published_at DESC`)
-    .all<{ id: string; slug: string; name: string; updated_at: string; image_url: string | null; image_key: string | null }>();
+    .prepare(`SELECT id, slug, name, category, updated_at, image_url, image_key FROM tool WHERE status = 'published' ORDER BY published_at DESC`)
+    .all<{ id: string; slug: string; name: string; category: string; updated_at: string; image_url: string | null; image_key: string | null }>();
   const collections = await db
     .prepare(`SELECT slug, updated_at FROM collection WHERE status = 'published'`)
     .all<{ slug: string; updated_at: string }>();
+  // A tag page changes when one of its tools does or an editor rewrites its title or intro.
   const tags = await db
     .prepare(
-      `SELECT j.value AS tag FROM tool t, json_each(t.tags) j WHERE t.status = 'published'
-       GROUP BY j.value HAVING COUNT(*) >= ${TAG_INDEX_MIN} ORDER BY j.value`,
+      `SELECT g.tag, g.n, i.title, MAX(g.updated_at, COALESCE(i.updated_at, '')) AS updated_at
+       FROM (SELECT j.value AS tag, COUNT(*) AS n, MAX(t.updated_at) AS updated_at FROM tool t, json_each(t.tags) j WHERE t.status = 'published'
+             GROUP BY j.value HAVING COUNT(*) >= ${TAG_INDEX_MIN}) g
+       LEFT JOIN tag_info i ON i.tag = g.tag ORDER BY g.tag`,
     )
-    .all<{ tag: string }>();
-  return { tools: tools.results, collections: collections.results, tags: tags.results.map((r) => r.tag) };
+    .all<{ tag: string; n: number; title: string | null; updated_at: string }>();
+  return { tools: tools.results, collections: collections.results, tags: tags.results };
 }
 
 // ---------- Duplicates ----------

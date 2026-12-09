@@ -21,21 +21,54 @@ const WEBSITE: LdNode = {
   },
 };
 
+/** Profiles elsewhere that are the same organization; answer engines use them to tell this site from others. */
+export const SAME_AS = ["https://github.com/ptrgiang/try-something"];
+
 const ORGANIZATION: LdNode = {
   "@type": "Organization",
   "@id": ORG_ID,
   name: "Try Something",
   url: `${SITE}/`,
   logo: abs("/apple-touch-icon.png"),
+  sameAs: SAME_AS,
 };
 
 const BRAND_SUFFIX = " - Try Something";
-/** Search results cut titles near 60 characters, so the brand is dropped rather than the page's own words. */
+/** Search results cut titles near 60 characters. */
 export const TITLE_MAX = 60;
+/** Search results cut descriptions near 160 characters. */
+export const DESCRIPTION_MAX = 160;
 
-export function pageTitle(title?: string | null): string {
+/**
+ * Catalog pages (a tool, tag, category or collection) spend the whole title on their own words; every other
+ * page always carries the brand. Deciding by kind of page, not by length, keeps the suffix predictable.
+ */
+export function pageTitle(title?: string | null, brand = true): string {
   if (!title) return "Try Something - Discover tools worth trying";
-  return title.length + BRAND_SUFFIX.length <= TITLE_MAX ? title + BRAND_SUFFIX : title;
+  return brand ? title + BRAND_SUFFIX : title;
+}
+
+/** Ends text with a full stop unless it already ends a sentence, so joined fields read as sentences. */
+export const endSentence = (text: string) => {
+  const t = text.trim();
+  return !t || /[.!?…]["”')]?$/.test(t) ? t : `${t}.`;
+};
+
+/** A meta description that fits a search result: whole sentences if they say enough, else cut at a clause or word. */
+export function metaDescription(text: string, max = DESCRIPTION_MAX): string {
+  const t = text.replace(/\s+/g, " ").trim();
+  if (t.length <= max) return t;
+  let out = "";
+  for (const s of t.split(/(?<=[.!?])\s+/)) {
+    const next = out ? `${out} ${s}` : s;
+    if (next.length > max) break;
+    out = next;
+  }
+  if (out.length >= max / 2) return out;
+  const room = t.slice(0, max - 1);
+  const clause = Math.max(room.lastIndexOf(", "), room.lastIndexOf("; "), room.lastIndexOf(": "));
+  const cut = clause >= max * 0.6 ? clause : room.lastIndexOf(" ");
+  return `${room.slice(0, cut).replace(/[\s,;:–—-]+$/, "")}…`;
 }
 
 /** Title for a list page: the heading with how many there are, losing words before it would be cut off. */
@@ -44,13 +77,42 @@ export function countedTitle(heading: string, count: number): string {
   return options.find((t) => t.length <= TITLE_MAX) ?? heading;
 }
 
+// Where a tagline can be shortened and still read as a whole, best first: before a new clause, before a
+// trailing detail, then before "and", which as often joins two nouns ("animation and sound kit") as two clauses.
+// "of", "to" and "into" are left out: what they start usually completes the phrase ("Turn X into Y").
+const CLAUSE_WORDS = new Set(["that", "which", "where", "when", "but", "so", "then", "while", "before", "after", "until", "without", "—", "–", "-"]);
+const DETAIL_WORDS = new Set(["for", "with", "in", "on", "at", "by", "from", "using", "via", "around", "across", "about", "through"]);
+const JOIN_WORDS = new Set(["and"]);
+const DANGLING = new Set(["a", "an", "the", "to", "of", "as", "your", "my", "its", "their", "and", "or"]);
+
+/** Shorter forms of a tagline, best first; never one that stops partway through a list ("water, fire"). */
+export function taglineCuts(tagline: string): string[] {
+  const text = tagline.trim().replace(/[.!]+$/, "");
+  const words = text.split(/\s+/);
+  const lower = words.map((w) => w.toLowerCase());
+  const tiers: string[][] = [[], [], []];
+  for (let i = words.length - 1; i >= 3; i--) {
+    const last = words[i - 1];
+    if (DANGLING.has(lower[i - 1]) || words[i - 2].endsWith(",")) continue;
+    let tier = CLAUSE_WORDS.has(lower[i]) ? 0 : DETAIL_WORDS.has(lower[i]) ? 1 : JOIN_WORDS.has(lower[i]) ? 2 : -1;
+    if (/[;:]$/.test(last)) tier = 0;
+    if (last.endsWith(",")) {
+      const join = (w = "") => w === "and" || w === "or";
+      const listGoesOn = words[i].endsWith(",") || join(lower[i + 1]) || (join(lower[i]) && words.slice(0, i - 1).some((w) => w.endsWith(",")));
+      tier = listGoesOn ? -1 : 0;
+    }
+    if (tier >= 0) tiers[tier].push(words.slice(0, i).join(" ").replace(/[,;:]$/, ""));
+  }
+  return [text, ...tiers.flat()];
+}
+
 /**
- * Title for a tool page: "Name: tagline" while it fits a search result, else what kind of tool it is, saying
- * "free" only when an editor checked it, and losing words before the title would be cut off.
+ * Title for a tool page: "Name: tagline", shortened at a clause or detail to fit a search result, else what
+ * kind of tool it is, saying "free" only when an editor checked it.
  */
 export function toolTitle(name: string, tagline: string, noun: string, free: boolean): string {
   const kind = `${free ? "free " : ""}${noun}`;
-  const options = [`${name}: ${tagline.replace(/\.$/, "")}`, `${name}: ${kind} to try in 30 seconds`, `${name}: ${kind}`, `${name}: ${noun}`];
+  const options = [...taglineCuts(tagline).map((t) => `${name}: ${t}`), `${name}: ${kind} to try in 30 seconds`, `${name}: ${kind}`, `${name}: ${noun}`];
   return options.find((t) => t.length <= TITLE_MAX) ?? name;
 }
 

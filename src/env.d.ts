@@ -30,6 +30,9 @@ declare namespace Cloudflare {
 
 type CloudflareEnv = Cloudflare.Env;
 
+/** Last commit date of each page written in code, by path; set in astro.config.mjs for the sitemap. */
+declare const __PAGE_COMMITS__: Record<string, string | null>;
+
 declare namespace App {
   interface Locals {
     user: import("./lib/auth").SessionUser | null;

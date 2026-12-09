@@ -15,7 +15,7 @@ import { getStars, formatCount } from "../lib/github";
 import { unreadNotifications } from "../lib/db";
 import { isModerator } from "../lib/moderation";
 import { unreadLabel } from "../lib/notifications";
-import { ldJson, pageTitle, siteGraph, SITE, type LdNode } from "../lib/seo";
+import { ldJson, metaDescription, pageTitle, siteGraph, SITE, type LdNode } from "../lib/seo";
 import { ogAlt, ogPath, type OgCard } from "../lib/og";
 
 interface Props {
@@ -30,6 +30,8 @@ interface Props {
   /** Share card drawn for this page; without one the site-wide image is used. */
   og?: OgCard;
   headerSearch?: boolean;
+  /** False on catalog pages (tool, tag, category, collection), which spend the whole title on their own words. */
+  brand?: boolean;
 }
 
 const {
@@ -42,10 +44,11 @@ const {
   jsonLd,
   og,
   headerSearch = true,
+  brand = true,
 } = Astro.props;
 
 const site = SITE;
-const fullTitle = pageTitle(title);
+const fullTitle = pageTitle(title, brand);
 const canonical = new URL(path, site).toString();
 const ogImage = og ? ogPath(og) : "/og-default.png";
 const ogImageAlt = og ? ogAlt(og) : "Try Something: discover tools worth trying";
@@ -70,7 +73,7 @@ const shipTrack = !isModerator(user?.role);
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{fullTitle}</title>
-    <meta name="description" content={description} />
+    <meta name="description" content={metaDescription(description)} />
     {/* A noindex page names no canonical: pointing it at an indexable URL sends two conflicting signals.
         "follow" keeps the tools on filtered and later pages reachable; private routes get nofollow from the middleware. */}
     {noindex ? <meta name="robots" content="noindex, follow" /> : <link rel="canonical" href={canonical} />}

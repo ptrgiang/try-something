@@ -32,6 +32,32 @@ export function sitemapIndexXml(maps: { loc: string; lastmod?: string | null }[]
   return `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</sitemapindex>\n`;
 }
 
+const latest = (dates: (string | null | undefined)[]) => dates.filter((d): d is string => Boolean(d)).sort().at(-1) ?? null;
+
+/**
+ * Pages other than tools and tags, each dated by what it shows: list pages by their newest tool or collection,
+ * pages written in code by their last commit (`committed`, keyed by path).
+ */
+export function pageUrls(
+  entries: { tools: { category: string; updated_at: string }[]; collections: { slug: string; updated_at: string }[] },
+  categories: string[],
+  committed: Record<string, string | null>,
+): SitemapUrl[] {
+  const newestTool = latest(entries.tools.map((t) => t.updated_at));
+  return [
+    { loc: "/", lastmod: newestTool },
+    { loc: "/explore", lastmod: newestTool },
+    ...categories.map((c) => ({ loc: `/explore/${c}`, lastmod: latest(entries.tools.filter((t) => t.category === c).map((t) => t.updated_at)) })),
+    { loc: "/collections", lastmod: latest(entries.collections.map((c) => c.updated_at)) },
+    ...entries.collections.map((c) => ({ loc: `/collections/${c.slug}`, lastmod: c.updated_at })),
+    { loc: "/discover", lastmod: committed["/discover"] },
+    { loc: "/about", lastmod: committed["/about"] },
+    { loc: "/contribute", lastmod: committed["/contribute"] },
+    // The makers page shows recent listings as examples.
+    { loc: "/makers", lastmod: latest([committed["/makers"], newestTool]) },
+  ];
+}
+
 export const SITEMAPS = ["pages", "tools", "tags"] as const;
 export type SitemapName = (typeof SITEMAPS)[number];
 

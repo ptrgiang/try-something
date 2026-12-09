@@ -56,7 +56,7 @@ const jsonLd = noindex
       crumbsLd([{ name: "Explore", path: "/explore" }, ...(cat ? [{ name: cat.label, path: base }] : [])]),
     ];
 ---
-<Base title={noindex ? heading : title} description={description} nav="explore" path={base} noindex={noindex} headerSearch={false} jsonLd={jsonLd} og={category && !noindex ? (categoryCard(category, total, shown) ?? undefined) : undefined}>
+<Base title={noindex ? heading : title} brand={noindex} description={description} nav="explore" path={base} noindex={noindex} headerSearch={false} jsonLd={jsonLd} og={category && !noindex ? (categoryCard(category, total, shown) ?? undefined) : undefined}>
   <div class="explore-head">
     <div>
       <p class="eyebrow">Explore</p>

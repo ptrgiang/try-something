@@ -19,7 +19,7 @@ const jsonLd = [
   crumbsLd([{ name: "Collections", path: "/collections" }, { name: collection.title, path }]),
 ];
 ---
-<Base title={countedTitle(collection.title, n)} description={description} nav="collections" path={path} jsonLd={jsonLd} og={collectionCard(collection)}>
+<Base title={countedTitle(collection.title, n)} brand={false} description={description} nav="collections" path={path} jsonLd={jsonLd} og={collectionCard(collection)}>
   <div class="explore-head collection-head">
     <div>
       <p class="eyebrow"><a href="/collections">Collection</a></p>

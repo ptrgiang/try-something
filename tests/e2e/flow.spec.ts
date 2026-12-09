@@ -227,6 +227,10 @@ test("full flow: submit → needs changes → resubmit → approve → published
   const sitemap = await (await page.request.get("/sitemaps/tools.xml")).text();
   expect(sitemap).toContain("/tools/e2e-sketch-pad");
   expect(sitemap).toContain(`<image:loc>https://trysometh.ing/media/tool/${toolId}</image:loc>`);
+  const llms = await page.request.get("/llms.txt");
+  expect(llms.headers()["content-type"]).toMatch(/^text\/plain/);
+  expect(await llms.text()).toMatch(/^# Try Something\n\n> /);
+  expect((await page.request.get("/favicon.ico")).status()).toBe(200);
 });
 
 test("moderator cannot approve their own submission", async ({ page }) => {

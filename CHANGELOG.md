@@ -4,6 +4,20 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Added
+
+- `/llms.txt`: a plain-text map of the site for answer engines and language models, saying what Try Something is and how tools are reviewed, with links to Explore, each category, the collections, the indexed tag pages, `/makers`, the RSS feed and the source code.
+- `/favicon.ico`, for the apps and crawlers that ask for it directly.
+- The site's `Organization` structured data names its GitHub repository (`sameAs`).
+
+### Changed
+
+- Plain `http://` requests redirect to `https://` (301), so only one host is crawled.
+- Tool page titles keep what the tool does: a long tagline is shortened at a clause or a trailing detail ("CopyrightChecker: Check the music in your video") instead of falling back to "web utility to try in 30 seconds".
+- The " - Try Something" title suffix is decided by kind of page: tool, tag, category and collection pages never carry it, every other page always does.
+- Meta descriptions stay within 160 characters, cut at a sentence or clause, and joined fields on tool pages end with a full stop ("…before you post. Try it: …").
+- Every entry in the page and tag sitemaps has a `lastmod`: list pages by their newest tool or collection, tag pages by their newest tool or editor change, and pages written in code by their last commit.
+
 ## [0.5.1] - 2026-12-04
 
 Listing checks on the submit form
