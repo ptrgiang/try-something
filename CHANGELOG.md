@@ -4,6 +4,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-09
+
+llms.txt, https redirect and clearer tool titles
+
 ### Added
 
 - `/llms.txt`: a plain-text map of the site for answer engines and language models, saying what Try Something is and how tools are reviewed, with links to Explore, each category, the collections, the indexed tag pages, `/makers`, the RSS feed and the source code.
