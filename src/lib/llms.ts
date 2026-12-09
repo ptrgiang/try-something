@@ -26,7 +26,7 @@ export function llmsTxt({ toolCount, categories, collections, tags }: LlmsInput)
     "## Browse",
     "",
     `- [Explore all tools](${url("/explore")}): every published tool, editor picks first.`,
-    ...categories.map((c) => `- [${c.label} tools](${url(`/explore/${c.id}`)}): ${line(c.blurb)}`),
+    ...categories.map((c) => `- [${c.label}](${url(`/explore/${c.id}`)}): ${line(c.blurb)}`),
     `- [Discover](${url("/discover")}): three picks at a time, chosen by mood.`,
     "",
     "## Collections",
