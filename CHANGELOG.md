@@ -4,6 +4,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-15
+
+Collections on the home page and landing pages in stats
+
 ### Added
 
 - The home page lists the newest collections by name, so each one is a click from the front page.
