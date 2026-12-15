@@ -32,15 +32,17 @@ async function visitorKey(request: Request, day: string): Promise<string> {
 }
 
 /**
- * Traffic that never counts: crawlers, scripted browsers (by user agent, or by the page reporting navigator.webdriver;
- * the e2e server opts back in with ANALYTICS_COUNT_AUTOMATION), cloud servers, and signed-in staff, whose own browsing
- * would swamp an early audience.
+ * Traffic that never counts: crawlers, scripted browsers (by user agent, or by the page reporting navigator.webdriver),
+ * cloud servers, and signed-in staff, whose own browsing would swamp an early audience. The e2e server opts
+ * scripted browsers and cloud servers back in with ANALYTICS_COUNT_AUTOMATION: CI drives a scripted browser from a cloud network.
  */
 function ignored(request: Request, user: { role: string } | null, body: Record<string, unknown> | null): boolean {
   const ua = request.headers.get("user-agent");
   if (isBot(ua)) return true;
-  if ((isAutomation(ua) || body?.auto === true) && env.ANALYTICS_COUNT_AUTOMATION !== "true") return true;
-  if (isCloudNetwork((request as Request & { cf?: { asOrganization?: unknown } }).cf?.asOrganization)) return true;
+  if (env.ANALYTICS_COUNT_AUTOMATION !== "true") {
+    const cf = (request as Request & { cf?: { asOrganization?: unknown } }).cf;
+    if (isAutomation(ua) || body?.auto === true || isCloudNetwork(cf?.asOrganization)) return true;
+  }
   return isModerator(user?.role);
 }
 
