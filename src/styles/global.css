@@ -978,6 +978,16 @@ textarea {
 .sort-panel a[aria-current="true"] svg {
   visibility: visible;
 }
+.tool-guide :is(ol, ul) {
+  margin: 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 8px;
+}
+.tool-guide li::marker {
+  color: var(--muted);
+  font-weight: 700;
+}
 .tool-updates ol {
   margin: 0;
   padding: 0;

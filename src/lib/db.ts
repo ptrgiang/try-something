@@ -8,7 +8,7 @@ import type { Acquisition } from "./analytics";
 import type { FeedbackInput, FeedbackKind } from "./feedback";
 import { newId, nowIso } from "./util";
 import { parseQuery } from "./search";
-import { parseTags, slugify } from "./validation";
+import { parseSimilar, parseTags, slugify } from "./validation";
 
 export interface ToolArt {
   palette?: string[];
@@ -47,6 +47,10 @@ export interface Tool {
   account: ToolAccount | "";
   source_url: string;
   facts_checked_at: string | null;
+  /** The editor's guide, one item per line; "" leaves that section off the page. */
+  how_to: string;
+  good_to_know: string;
+  similar_tools: string;
 }
 
 export interface ToolWithCredit extends Tool {
@@ -831,6 +835,18 @@ export async function getToolById(db: D1Database, id: string): Promise<ToolWithC
   return row ? toTool(row) : null;
 }
 
+/** The tools an editor named as similar, in their order. Ones that aren't published are left out, never linked. */
+export async function similarPicks(db: D1Database, text: string): Promise<{ slug: string; name: string; note: string }[]> {
+  const picks = parseSimilar(text);
+  if (!picks.length) return [];
+  const { results } = await db
+    .prepare(`SELECT slug, name FROM tool WHERE status = 'published' AND slug IN (${picks.map(() => "?").join(", ")})`)
+    .bind(...picks.map((p) => p.slug))
+    .all<{ slug: string; name: string }>();
+  const names = new Map(results.map((r) => [r.slug, r.name]));
+  return picks.flatMap((p) => (names.has(p.slug) ? [{ ...p, name: names.get(p.slug)! }] : []));
+}
+
 const EDIT_FIELDS = {
   tagline: "description",
   try_this: "what to try",
@@ -841,6 +857,9 @@ const EDIT_FIELDS = {
   price: "price",
   account: "account",
   source_url: "source code",
+  how_to: "how to use it",
+  good_to_know: "good to know",
+  similar_tools: "similar tools",
 } as const;
 const FACT_FIELDS: readonly string[] = ["price", "account", "source_url"];
 
@@ -869,6 +888,9 @@ export async function editTool(
     price: input.price,
     account: input.account,
     source_url: input.sourceUrl,
+    how_to: input.howTo,
+    good_to_know: input.goodToKnow,
+    similar_tools: input.similar,
   };
   const tagsBefore = JSON.stringify(parseJson<string[]>(tool.tags, []));
   const changed = (Object.keys(EDIT_FIELDS) as (keyof typeof EDIT_FIELDS)[]).filter((k) =>
@@ -884,9 +906,10 @@ export async function editTool(
     db
       .prepare(
         `UPDATE tool SET tagline = ?, try_this = ?, why = ?, category = ?, tags = ?, image_url = ?, price = ?, account = ?, source_url = ?,
-           facts_checked_at = ?, updated_at = ? WHERE id = ? AND updated_at = ?`,
+           how_to = ?, good_to_know = ?, similar_tools = ?, facts_checked_at = ?, updated_at = ? WHERE id = ? AND updated_at = ?`,
       )
-      .bind(next.tagline, next.try_this, next.why, next.category, next.tags, next.image_url, next.price, next.account, next.source_url, checkedAt, now, toolId, seenUpdatedAt),
+      .bind(next.tagline, next.try_this, next.why, next.category, next.tags, next.image_url, next.price, next.account, next.source_url,
+        next.how_to, next.good_to_know, next.similar_tools, checkedAt, now, toolId, seenUpdatedAt),
     db
       .prepare(
         `INSERT INTO moderation_event (id, tool_id, actor_id, action, from_status, to_status, reason, created_at)

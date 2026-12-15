@@ -10,8 +10,8 @@ import Sticker from "../../components/Sticker.astro";
 import Comments from "../../components/Comments.astro";
 import FollowButton from "../../components/FollowButton.astro";
 import ListPicker from "../../components/ListPicker.astro";
-import { collectionsForTool, countComments, getPublishedTool, isFollowing, listComments, publishedUpdates, relatedTools, topDays } from "../../lib/db";
-import { CATEGORIES, factsSentence, TOOL_ACCOUNTS, TOOL_PRICES } from "../../lib/validation";
+import { collectionsForTool, countComments, getPublishedTool, isFollowing, listComments, publishedUpdates, relatedTools, similarPicks, topDays } from "../../lib/db";
+import { CATEGORIES, factsSentence, guideLines, TOOL_ACCOUNTS, TOOL_PRICES } from "../../lib/validation";
 import { displayHost, outboundUrl } from "../../lib/url";
 import { crumbsLd, endSentence, SITE, toolPageLd, toolTitle, type LdNode } from "../../lib/seo";
 import { toolCard } from "../../lib/og";
@@ -20,7 +20,7 @@ const tool = await getPublishedTool(env.DB, Astro.params.slug ?? "");
 if (!tool) return Astro.rewrite("/404");
 const commentsOn = env.COMMENTS_ENABLED === "true";
 const me = Astro.locals.user;
-const [related, collections, threads, commentCount, wins, updates, followsSubmitter] = await Promise.all([
+const [related, collections, threads, commentCount, wins, updates, followsSubmitter, similar] = await Promise.all([
   relatedTools(env.DB, tool, 8),
   collectionsForTool(env.DB, tool.id),
   commentsOn ? listComments(env.DB, tool.id) : [],
@@ -28,7 +28,10 @@ const [related, collections, threads, commentCount, wins, updates, followsSubmit
   topDays(env.DB, tool.id),
   publishedUpdates(env.DB, tool.id),
   me && tool.submitted_by && tool.submitter_handle ? isFollowing(env.DB, me.id, tool.submitted_by) : false,
+  similarPicks(env.DB, tool.similar_tools),
 ]);
+const howTo = guideLines(tool.how_to);
+const goodToKnow = guideLines(tool.good_to_know);
 const dayLabel = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 const person = (name: string, handle: string | null) => ({ name, href: handle ? `/users/${handle}` : null });
 const submitter = tool.submitter_name ? person(tool.submitter_name, tool.submitter_handle) : null;
@@ -130,6 +133,24 @@ jsonLd.push(
         <div>
           <h2 class="section-title">Why it's worth trying</h2>
           <p>{tool.why}</p>
+        </div>
+      )}
+      {howTo.length > 0 && (
+        <div class="tool-guide">
+          <h2 class="section-title">How to use {tool.name}</h2>
+          <ol>{howTo.map((step) => <li>{step}</li>)}</ol>
+        </div>
+      )}
+      {goodToKnow.length > 0 && (
+        <div class="tool-guide">
+          <h2 class="section-title">Good to know</h2>
+          <ul>{goodToKnow.map((point) => <li>{point}</li>)}</ul>
+        </div>
+      )}
+      {similar.length > 0 && (
+        <div class="tool-guide">
+          <h2 class="section-title">Similar tools</h2>
+          <ul>{similar.map((s) => <li><a href={`/tools/${s.slug}`}>{s.name}</a>: {s.note}</li>)}</ul>
         </div>
       )}
       {updates.length > 0 && (

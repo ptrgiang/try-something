@@ -2,10 +2,10 @@
 import { env } from "cloudflare:workers";
 import Base from "../../../layouts/Base.astro";
 import AdminNav from "../../../components/AdminNav.astro";
-import { editTool, getToolById, toolHistory } from "../../../lib/db";
+import { editTool, getToolById, similarPicks, toolHistory } from "../../../lib/db";
 import { fetchImage, fetchMetadata } from "../../../lib/metadata";
 import { isModerator } from "../../../lib/moderation";
-import { CATEGORIES, parseToolEdit, plainText, TEXT_LIMITS, TOOL_ACCOUNTS, TOOL_PRICES } from "../../../lib/validation";
+import { CATEGORIES, GUIDE_LIMITS, parseSimilar, parseToolEdit, plainText, TEXT_LIMITS, TOOL_ACCOUNTS, TOOL_PRICES } from "../../../lib/validation";
 
 const user = Astro.locals.user;
 const id = Astro.params.id ?? "";
@@ -25,10 +25,16 @@ async function isImage(url: string): Promise<boolean> {
   }
 }
 
-let values = {
+const storedText = {
   tagline: tool.tagline,
   tryThis: tool.try_this,
   why: tool.why,
+  howTo: tool.how_to,
+  goodToKnow: tool.good_to_know,
+  similar: tool.similar_tools,
+};
+let values = {
+  ...storedText,
   category: tool.category,
   tags: tool.tags.join(", "),
   imageUrl: tool.image_url ?? "",
@@ -45,9 +51,12 @@ if (Astro.request.method === "POST") {
   const form = Object.fromEntries(await Astro.request.formData());
   // Keep the form's version, so a save after "Use the site's share image" still detects someone else's edit.
   seen = String(form.seen ?? "");
-  const data = canEditText ? form : { ...form, tagline: tool.tagline, tryThis: tool.try_this, why: tool.why };
+  const data = canEditText ? form : { ...form, ...storedText };
   const parsed = parseToolEdit(data);
   values = { ...parsed.value, tags: plainText(form.tags, 200), imageUrl: parsed.value.imageUrl ?? "", note: plainText(form.note, 200) };
+  // Checked only when the list changes, so a tool hidden later doesn't block every other edit here.
+  const known = !parsed.ok || parsed.value.similar === tool.similar_tools ? null : new Set((await similarPicks(env.DB, parsed.value.similar)).map((p) => p.slug));
+  const unknownSimilar = known ? parseSimilar(parsed.value.similar).map((p) => p.slug).filter((s) => !known.has(s) || s === tool.slug) : [];
   if (form.action === "share") {
     // Only fills the field; nothing changes until the editor saves.
     errors = {};
@@ -65,6 +74,9 @@ if (Astro.request.method === "POST") {
   } else if (!parsed.ok) {
     errors = parsed.errors;
     Astro.response.status = 400;
+  } else if (unknownSimilar.length) {
+    errors = { similar: `Not another published tool: ${unknownSimilar.join(", ")}.` };
+    Astro.response.status = 400;
   } else if (parsed.value.imageUrl && parsed.value.imageUrl !== tool.image_url && !(await isImage(parsed.value.imageUrl))) {
     errors = { imageUrl: "That URL didn't return a PNG, JPEG, WebP, AVIF or GIF image." };
     Astro.response.status = 400;
@@ -75,6 +87,11 @@ if (Astro.request.method === "POST") {
     Astro.response.status = res.error === "Nothing changed." ? 400 : 409;
   }
 }
+const GUIDE_FIELDS = [
+  { name: "howTo", label: "How to use it", hint: "One step per line." },
+  { name: "goodToKnow", label: "Good to know", hint: "One point per line: limits, privacy, what it costs. Only what the tool's site or a source you trust says." },
+  { name: "similar", label: "Similar tools", hint: "One published tool per line, as slug: how it differs." },
+] as const;
 const history = await toolHistory(env.DB, tool.id);
 const described = (name: string, hint?: string) => [hint, errors[name] && `${name}-error`].filter(Boolean).join(" ") || undefined;
 ---
@@ -112,6 +129,14 @@ const described = (name: string, hint?: string) => [hint, errors[name] && `${nam
             <textarea id="why" name="why" data-max={TEXT_LIMITS.why} readonly={!canEditText} aria-invalid={errors.why ? "true" : undefined} aria-describedby={described("why")}>{values.why}</textarea>
             {errors.why && <p class="error" id="why-error">{errors.why}</p>}
           </div>
+          {GUIDE_FIELDS.map((f) => (
+            <div class="field">
+              <label for={f.name}>{f.label} <span class="muted">(optional)</span></label>
+              <textarea id={f.name} name={f.name} rows="4" readonly={!canEditText} aria-invalid={errors[f.name] ? "true" : undefined} aria-describedby={described(f.name, `${f.name}-hint`)}>{values[f.name]}</textarea>
+              <p class="hint" id={`${f.name}-hint`}>{f.hint} Up to {GUIDE_LIMITS[f.name].items} lines, {GUIDE_LIMITS[f.name].each} characters each.</p>
+              {errors[f.name] && <p class="error" id={`${f.name}-error`}>{errors[f.name]}</p>}
+            </div>
+          ))}
           {!canEditText && <p class="hint">Only admins change the listing text.</p>}
           <div class="field">
             <label for="category">Category</label>

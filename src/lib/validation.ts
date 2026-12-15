@@ -247,7 +247,48 @@ export interface ToolFacts {
   sourceUrl: string;
 }
 
-export interface ToolEditInput extends ToolFacts {
+/** The editor's guide on a tool page, stored one item per line. `each` is the longest line, in characters. */
+export const GUIDE_LIMITS = {
+  howTo: { items: 5, each: 160 },
+  goodToKnow: { items: 5, each: 200 },
+  similar: { items: 4, each: 120 },
+} as const;
+
+export interface ToolGuide {
+  howTo: string;
+  goodToKnow: string;
+  /** Lines of "slug: how it differs". */
+  similar: string;
+}
+
+export const guideLines = (text: string): string[] => text.split("\n").filter(Boolean);
+
+export function parseSimilar(text: string): { slug: string; note: string }[] {
+  return guideLines(text).flatMap((line) => {
+    const m = /^([a-z0-9-]+):\s*(.+)$/.exec(line);
+    return m ? [{ slug: m[1], note: m[2] }] : [];
+  });
+}
+
+function parseGuide(data: Record<string, unknown>, errors: Record<string, string>): ToolGuide {
+  const field = (name: keyof typeof GUIDE_LIMITS): string => {
+    const { items, each } = GUIDE_LIMITS[name];
+    const lines = plainText(data[name], Infinity).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const long = lines.findIndex((l) => l.length > each);
+    if (lines.length > items) errors[name] = `Keep this to ${items} lines (it's ${lines.length} now).`;
+    else if (long >= 0) errors[name] = `Keep each line to ${each} characters or fewer (line ${long + 1} is ${lines[long].length}).`;
+    return lines.join("\n");
+  };
+  const guide = { howTo: field("howTo"), goodToKnow: field("goodToKnow"), similar: field("similar") };
+  if (!errors.similar) {
+    const picks = parseSimilar(guide.similar);
+    if (picks.length !== guideLines(guide.similar).length) errors.similar = "Write each line as slug: how it differs.";
+    else if (new Set(picks.map((p) => p.slug)).size !== picks.length) errors.similar = "List each tool once.";
+  }
+  return guide;
+}
+
+export interface ToolEditInput extends ToolFacts, ToolGuide {
   tagline: string;
   tryThis: string;
   why: string;
@@ -287,6 +328,7 @@ export function parseToolEdit(data: Record<string, unknown>): { ok: true; value:
     tags: parseTags(data.tags),
     imageUrl: rawImage || null,
     ...parseFacts(data, errors),
+    ...parseGuide(data, errors),
   };
   if (value.tagline.length < 8) errors.tagline = "Add a one-line description (8+ characters).";
   if (value.tryThis.length < 10) errors.tryThis = "Describe what someone can try in 30 seconds.";

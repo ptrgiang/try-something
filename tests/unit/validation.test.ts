@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { factsSentence, LIST_TITLE_MAX, parseList, parseTags, parseToolEdit, parseToolUpdate, plainText, slugify, TEXT_LIMITS, validateSubmission } from "../../src/lib/validation";
+import { factsSentence, GUIDE_LIMITS, guideLines, LIST_TITLE_MAX, parseList, parseSimilar, parseTags, parseToolEdit, parseToolUpdate, plainText, slugify, TEXT_LIMITS, validateSubmission } from "../../src/lib/validation";
 
 const good = {
   origin: "found",
@@ -129,6 +129,32 @@ describe("parseToolEdit", () => {
       expect(bad.ok, sourceUrl).toBe(false);
       if (!bad.ok) expect(Object.keys(bad.errors)).toEqual(["sourceUrl"]);
     }
+  });
+
+  it("stores the guide one item per line, without blank lines", () => {
+    const res = parseToolEdit({ ...edit, howTo: " Pick a brush. \r\n\r\nDraw.\r\n", goodToKnow: "", similar: "kleki: more brushes\nsilk:  drawing: but calm" });
+    expect(res.ok && guideLines(res.value.howTo)).toEqual(["Pick a brush.", "Draw."]);
+    expect(guideLines(res.value.goodToKnow)).toEqual([]);
+    expect(parseSimilar(res.value.similar)).toEqual([
+      { slug: "kleki", note: "more brushes" },
+      { slug: "silk", note: "drawing: but calm" },
+    ]);
+  });
+
+  it("rejects guide text that is too long or not written as slug: note", () => {
+    const { items, each } = GUIDE_LIMITS.howTo;
+    for (const [field, text] of [
+      ["howTo", Array(items + 1).fill("Step.").join("\n")],
+      ["goodToKnow", "x".repeat(GUIDE_LIMITS.goodToKnow.each + 1)],
+      ["similar", "Kleki is like it"],
+      ["similar", "kleki:"],
+      ["similar", "kleki: one\nkleki: two"],
+    ]) {
+      const bad = parseToolEdit({ ...edit, [field]: text });
+      expect(bad.ok, text).toBe(false);
+      if (!bad.ok) expect(Object.keys(bad.errors)).toEqual([field]);
+    }
+    expect(parseToolEdit({ ...edit, howTo: Array(items).fill("x".repeat(each)).join("\n") }).ok).toBe(true);
   });
 
   it("says the checked facts as one sentence", () => {

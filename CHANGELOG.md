@@ -4,6 +4,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Added
+
+- Tool pages can carry a short editor's guide: how to use the tool, what is good to know first, and similar tools with how each one differs. Admins write it in `/admin/tools`; empty sections stay off the page (migration 0025).
+
 ## [0.7.0] - 2026-12-15
 
 Collections on the home page and landing pages in stats

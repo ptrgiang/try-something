@@ -16,6 +16,7 @@ test.afterAll(() => {
   sql(`
     UPDATE tool SET tagline = ${q(original.tagline)}, tags = ${q(original.tags)}, category = ${q(original.category)},
       image_url = ${q(original.image_url)}, price = '', account = '', source_url = '', facts_checked_at = NULL,
+      how_to = '', good_to_know = '', similar_tools = '',
       updated_at = ${q(original.updated_at)} WHERE id = '${TOOL}';
     DELETE FROM moderation_event WHERE tool_id = '${TOOL}' AND action = 'edit';
     DELETE FROM "user" WHERE id IN ('e2e-edit-admin', 'e2e-edit-mod');
@@ -58,10 +59,35 @@ test("a stale form doesn't overwrite a newer change", async ({ page }) => {
   expect(sqlJson<{ tags: string }>(`SELECT tags FROM tool WHERE id = '${TOOL}'`)[0].tags).toBe('["drawing","painting"]');
 });
 
+test("an admin writes the guide and the tool page shows it", async ({ page }) => {
+  await asUser(page, await createUser("e2e-edit-admin", "Ada Min", "admin"));
+  await page.goto("/tools/kleki");
+  await expect(page.locator(".tool-guide")).toHaveCount(0);
+
+  await page.goto(`/admin/tools/${TOOL}`);
+  await page.getByLabel("How to use it").fill("Pick a brush.\n\nDraw.");
+  await page.getByLabel("Good to know").fill("It saves to <b>this</b> browser.");
+  await page.getByLabel("Similar tools").fill("no-such-tool: nothing");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.locator("#similar-error")).toHaveText("Not another published tool: no-such-tool.");
+
+  await page.getByLabel("Similar tools").fill("excalidraw: diagrams instead of paint");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByRole("status")).toHaveText("Saved.");
+  await expect(page.locator(".timeline li").first()).toContainText("Edited how to use it, good to know, similar tools.");
+
+  await page.goto("/tools/kleki");
+  const guide = page.locator(".tool-guide");
+  await expect(guide.locator("h2")).toHaveText(["How to use Kleki", "Good to know", "Similar tools"]);
+  await expect(guide.locator("li")).toHaveText(["Pick a brush.", "Draw.", "It saves to <b>this</b> browser.", "Excalidraw: diagrams instead of paint"]);
+  await expect(guide.getByRole("link", { name: "Excalidraw" })).toHaveAttribute("href", "/tools/excalidraw");
+});
+
 test("a moderator can change tags and category but not the text", async ({ page }) => {
   await asUser(page, await createUser("e2e-edit-mod", "Mo Derator", "moderator"));
   await page.goto(`/admin/tools/${TOOL}`);
   await expect(page.getByLabel("Description")).toHaveAttribute("readonly", "");
+  await expect(page.getByLabel("How to use it")).toHaveAttribute("readonly", "");
   // A crafted request still can't change the text.
   await page.getByLabel("Description").evaluate((el) => {
     (el as HTMLInputElement).readOnly = false;
