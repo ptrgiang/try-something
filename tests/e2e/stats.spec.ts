@@ -80,8 +80,10 @@ test("only moderators see the stats screen", async ({ page }) => {
   await page.goto("/admin/stats?days=7");
   await expect(page.getByRole("heading", { name: "Stats", level: 1 })).toBeVisible();
   await expect(page.getByRole("link", { name: "Last 7 days" })).toHaveAttribute("aria-current", "true");
-  await expect(page.locator(".stat-tile", { hasText: "Visitor-days" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Acquisition" }).getByRole("table")).toContainText(TAG);
+  await expect(page.locator(".stat-tile").getByText("Visitor-days", { exact: true })).toBeVisible();
+  const [sources, landings] = [0, 1].map((n) => page.getByRole("region", { name: "Acquisition" }).getByRole("table").nth(n));
+  await expect(sources).toContainText(TAG);
+  await expect(landings.getByRole("row", { name: new RegExp(`${TAG} /about`) })).toBeVisible();
   await expect(page.locator("#stats-pages + .table-wrap")).toContainText("/e2e-top-page");
   await expect(page.getByRole("img", { name: /Visitors per day/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Retention" })).toBeVisible();
