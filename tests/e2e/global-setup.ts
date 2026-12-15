@@ -7,6 +7,7 @@ const TABLES = [
   "surface_stat_daily",
   "funnel_source_daily",
   "funnel_surface_daily",
+  "funnel_landing_daily",
   "visit_day",
   "page_stat_daily",
   "source_stat_daily",

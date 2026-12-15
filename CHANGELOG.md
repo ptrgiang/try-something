@@ -4,6 +4,21 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Added
+
+- The home page lists the newest collections by name, so each one is a click from the front page.
+- Landing pages in `/admin/stats`: which page each visit from a known source (ChatGPT, Google, a maker's badge) started on, with how many engaged and clicked Try. Counts from migration 0024 on.
+- An "Engaged visitor-days" tile next to Visitor-days, which bots that load one page and leave barely move.
+
+### Changed
+
+- Visits from cloud and hosting networks, and from browsers that report they are automated, no longer count in stats.
+- `/makers` and `/discover` count as pages in stats; they were left out before.
+
+### Fixed
+
+- Indexed tag pages no longer carry the " - Try Something" title suffix. 0.6.0 had the rule the wrong way round.
+
 ## [0.6.0] - 2026-12-09
 
 llms.txt, https redirect and clearer tool titles

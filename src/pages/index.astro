@@ -12,7 +12,7 @@ import ToolCover from "../components/ToolCover.astro";
 import PersonCard from "../components/PersonCard.astro";
 import ListCard from "../components/ListCard.astro";
 import InviteCard from "../components/InviteCard.astro";
-import { categoryCounts, communityShowcase, featuredTools, homePicks, listTools, parsePeriod, parseSort, popularTags, topToday, TOP_TODAY_MIN_TOOLS } from "../lib/db";
+import { categoryCounts, communityShowcase, featuredTools, homePicks, listCollections, listTools, parsePeriod, parseSort, popularTags, topToday, TOP_TODAY_MIN_TOOLS } from "../lib/db";
 import { toolImageSrc } from "../lib/tool-image";
 import { displayHost, outboundUrl } from "../lib/url";
 import { CATEGORIES, CATEGORY_IDS } from "../lib/validation";
@@ -33,12 +33,13 @@ const exploreHref = (() => {
   return s ? `/explore?${s}` : "/explore";
 })();
 
-const [featured, tags, today, counts, community] = await Promise.all([
+const [featured, tags, today, counts, community, collections] = await Promise.all([
   featuredTools(env.DB),
   popularTags(env.DB, 7),
   topToday(env.DB, 3),
   categoryCounts(env.DB),
   communityShowcase(env.DB, { people: 4, lists: 3 }),
+  listCollections(env.DB),
 ]);
 // One person isn't a community yet; a list needs to be big enough to be indexed (LIST_INDEX_MIN).
 const showPeople = community.people.length >= 2;
@@ -59,6 +60,8 @@ const tools = await listTools(env.DB, {
   limit: 12,
   exclude: filtered ? undefined : [...heroIds, ...pickTools.map((t) => t.id)],
 });
+// Newest first. Crawlers were slow to reach collections linked only from /collections, so home names them too.
+const HOME_COLLECTIONS = 18;
 const browse = CATEGORIES.filter((c) => counts[c.id]);
 ---
 <Base nav="explore" path="/" headerSearch={false} noindex={filtered}>
@@ -176,6 +179,23 @@ const browse = CATEGORIES.filter((c) => counts[c.id]);
           <ul class="showcase-grid">{community.lists.map((l) => <li><ListCard list={l} /></li>)}</ul>
         </>
       )}
+    </section>
+  )}
+
+  {collections.length > 1 && (
+    <section class="home-collections" aria-labelledby="collections-title">
+      <div class="section-head">
+        <h2 id="collections-title">Collections</h2>
+        <a class="section-link" href="/collections">See them all <Icon name="arrow" /></a>
+      </div>
+      <ul class="home-collections-list">
+        {collections.slice(0, HOME_COLLECTIONS).map((c) => (
+          <li>
+            <a href={`/collections/${c.slug}`}>{c.title}</a>
+            <span>{c.tool_count} {c.tool_count === 1 ? "tool" : "tools"}</span>
+          </li>
+        ))}
+      </ul>
     </section>
   )}
 

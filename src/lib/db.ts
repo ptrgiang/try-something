@@ -2286,10 +2286,11 @@ export async function publishedUpdates(db: D1Database, toolId: string, limit = 5
 export type FunnelStepKey = "engaged" | "tried";
 
 /** Opens today's funnel row on a visitor's first counted page load. False when they already have one. */
-export async function startVisit(db: D1Database, visitor: string, day: string, a: Acquisition): Promise<boolean> {
+export async function startVisit(db: D1Database, visitor: string, day: string, a: Acquisition, path: string): Promise<boolean> {
+  const landing = a.source === "direct" ? "" : path;
   const res = await db
-    .prepare(`INSERT OR IGNORE INTO visit_day (visitor, day, source, medium, campaign) VALUES (?, ?, ?, ?, ?)`)
-    .bind(visitor, day, a.source, a.medium, a.campaign)
+    .prepare(`INSERT OR IGNORE INTO visit_day (visitor, day, source, medium, campaign, landing) VALUES (?, ?, ?, ?, ?, ?)`)
+    .bind(visitor, day, a.source, a.medium, a.campaign, landing)
     .run();
   if (!res.meta.changes) return false;
   await db
@@ -2299,6 +2300,15 @@ export async function startVisit(db: D1Database, visitor: string, day: string, a
     )
     .bind(day, a.source, a.medium, a.campaign)
     .run();
+  if (landing) {
+    await db
+      .prepare(
+        `INSERT INTO funnel_landing_daily (day, source, path, visits) VALUES (?, ?, ?, 1)
+         ON CONFLICT(day, source, path) DO UPDATE SET visits = visits + 1`,
+      )
+      .bind(day, a.source, landing)
+      .run();
+  }
   return true;
 }
 
@@ -2308,14 +2318,20 @@ export async function startVisit(db: D1Database, visitor: string, day: string, a
  */
 export async function markVisitStep(db: D1Database, visitor: string, step: FunnelStepKey): Promise<"counted" | "already" | "none"> {
   const row = await db
-    .prepare(`UPDATE visit_day SET ${step} = 1 WHERE visitor = ? AND ${step} = 0 RETURNING day, source, medium, campaign`)
+    .prepare(`UPDATE visit_day SET ${step} = 1 WHERE visitor = ? AND ${step} = 0 RETURNING day, source, medium, campaign, landing`)
     .bind(visitor)
-    .first<{ day: string; source: string; medium: string; campaign: string }>();
+    .first<{ day: string; source: string; medium: string; campaign: string; landing: string }>();
   if (row) {
     await db
       .prepare(`UPDATE funnel_source_daily SET ${step} = ${step} + 1 WHERE day = ? AND source = ? AND medium = ? AND campaign = ?`)
       .bind(row.day, row.source, row.medium, row.campaign)
       .run();
+    if (row.landing) {
+      await db
+        .prepare(`UPDATE funnel_landing_daily SET ${step} = ${step} + 1 WHERE day = ? AND source = ? AND path = ?`)
+        .bind(row.day, row.source, row.landing)
+        .run();
+    }
     return "counted";
   }
   return (await db.prepare(`SELECT 1 FROM visit_day WHERE visitor = ?`).bind(visitor).first()) ? "already" : "none";
@@ -2371,6 +2387,27 @@ export async function sourceFunnel(db: D1Database, from: string, to: string, lim
     )
     .bind(from, to, limit)
     .all<SourceFunnel>();
+  return results;
+}
+
+export interface LandingFunnel {
+  source: string;
+  path: string;
+  visits: number;
+  engaged: number;
+  tried: number;
+}
+
+/** The pages visits from known sources started on, busiest first. */
+export async function landingFunnel(db: D1Database, from: string, to: string, limit = 20): Promise<LandingFunnel[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT source, path, SUM(visits) AS visits, SUM(engaged) AS engaged, SUM(tried) AS tried
+       FROM funnel_landing_daily WHERE day BETWEEN ?1 AND ?2 GROUP BY source, path
+       ORDER BY visits DESC, tried DESC, source, path LIMIT ?3`,
+    )
+    .bind(from, to, limit)
+    .all<LandingFunnel>();
   return results;
 }
 

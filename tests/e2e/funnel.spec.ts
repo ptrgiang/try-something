@@ -8,7 +8,7 @@ const SRC = "e2e-funnel";
 const today = () => new Date().toISOString().slice(0, 10);
 const reset = () =>
   sql(`
-    DELETE FROM visit_day; DELETE FROM funnel_source_daily; DELETE FROM funnel_surface_daily;
+    DELETE FROM visit_day; DELETE FROM funnel_source_daily; DELETE FROM funnel_surface_daily; DELETE FROM funnel_landing_daily;
     DELETE FROM app_rate_limit WHERE key LIKE 'pv%' OR key LIKE 'f_:%' OR key LIKE 'tries:%' OR key LIKE 'views:%' OR key LIKE 'imp:%' OR key LIKE 'tryer:%';
   `);
 const source = (name: string) =>
@@ -58,6 +58,7 @@ test("each step counts a visitor once a day, credited to the UTM source and the 
     .poll(() => sqlJson<{ n: number }>(`SELECT COALESCE(SUM(tries), 0) AS n FROM tool_stat_daily WHERE tool_id = 'seed-jspaint' AND day = '${today()}'`)[0].n)
     .toBeGreaterThan(0);
   expect(source(SRC)).toMatchObject({ visits: 1, engaged: 1, tried: 1 });
+  expect(sqlJson(`SELECT path, visits, engaged, tried FROM funnel_landing_daily WHERE source = '${SRC}'`)).toEqual([{ path: "/explore", visits: 1, engaged: 1, tried: 1 }]);
   expect(place("search")).toEqual({ engaged: 1, tried: 1 });
 });
 
@@ -96,5 +97,6 @@ test("the stats screen shows empty states, the environment, and unattributed tri
   await expect(funnel.getByText("No funnel data in this period")).toBeVisible();
   await expect(funnel.getByRole("row", { name: /Unattributed/ })).toBeVisible();
   await expect(page.getByRole("region", { name: "Acquisition" }).getByText("No visits with a known funnel")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Acquisition" }).getByText("No visits from a known source")).toBeVisible();
   await expect(page.getByRole("region", { name: "Retention" })).toContainText("Signed-out retention is unavailable");
 });

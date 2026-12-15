@@ -3,7 +3,7 @@
 
 const PAGE_PATHS = [
   /^\/$/,
-  /^\/(explore|collections|about|privacy|terms|contribute|submit|login|404)$/,
+  /^\/(explore|collections|about|privacy|terms|contribute|submit|login|makers|discover|404)$/,
   /^\/(tools|collections|users|tags|explore)\/[a-z0-9][a-z0-9_-]{0,79}$/,
 ];
 
@@ -84,6 +84,19 @@ export function isBot(ua: string | null): boolean {
 /** Scripted browsers (screenshots, audits, test runs). They run JavaScript, so the bot check alone misses them. */
 export function isAutomation(ua: string | null): boolean {
   return Boolean(ua && /headless|lighthouse|playwright|puppeteer|phantomjs|selenium|webdriver|chrome-lighthouse|pagespeed|gtmetrix/i.test(ua));
+}
+
+/**
+ * Cloud and hosting companies whose networks carry scripts, not people browsing. Left out on purpose: networks that
+ * people do come through, such as iCloud Private Relay (Cloudflare, Akamai, Fastly), VPN hosts, Google and Microsoft.
+ */
+export function isCloudNetwork(org: unknown): boolean {
+  return (
+    typeof org === "string" &&
+    /\b(alibaba|aliyun|tencent cloud|tencent building|shenzhen tencent|huawei cloud|amazon|aws|google cloud|digitalocean|hetzner|ovh|linode|vultr|choopa|constant company|contabo|scaleway|leaseweb|ucloud|oracle cloud)\b/i.test(
+      org,
+    )
+  );
 }
 
 export interface Acquisition {

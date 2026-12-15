@@ -8,6 +8,7 @@ describe("normalizePath", () => {
     expect(normalizePath("/tools/Excalidraw")).toBe("/tools/excalidraw");
     expect(normalizePath("/users/ada_l")).toBe("/users/ada_l");
     expect(normalizePath("/404")).toBe("/404");
+    expect(normalizePath("/makers")).toBe("/makers");
     expect(normalizePath("/explore/design")).toBe("/explore/design");
   });
   it("drops staff pages, unknown routes and junk", () => {

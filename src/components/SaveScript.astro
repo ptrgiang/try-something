@@ -101,7 +101,7 @@ const signedIn = Boolean(Astro.locals.user);
     if (e.type === "auxclick" && e.button !== 1) return;
     const link = (e.target as Element).closest<HTMLAnchorElement>("a[data-try]");
     if (!link || !trackingAllowed) return;
-    const body = { toolId: link.dataset.try, surface: surfaceOf(link) };
+    const body = { toolId: link.dataset.try, surface: surfaceOf(link), auto: navigator.webdriver };
     navigator.sendBeacon("/api/try", new Blob([JSON.stringify(body)], { type: "application/json" }));
     shipTrack("try_clicked");
   };

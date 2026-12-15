@@ -5644,6 +5644,41 @@ td.num {
 
 
 
+/* ---------- Home: collections ---------- */
+.home-collections {
+  padding-bottom: 48px;
+}
+.home-collections-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  column-gap: 32px;
+  margin: 0;
+  padding: 0 var(--gutter);
+  list-style: none;
+}
+.home-collections-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.home-collections-list a {
+  flex: 1;
+  padding: 12px 0;
+  font-weight: 700;
+  color: var(--ink);
+  text-decoration: none;
+}
+.home-collections-list a:hover {
+  text-decoration: underline;
+}
+.home-collections-list span {
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 /* ---------- Home: browse by category ---------- */
 .browse {
   padding-bottom: 56px;

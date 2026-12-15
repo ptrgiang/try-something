@@ -79,6 +79,23 @@ test("the home sort menu swaps the list in place and closes", async ({ page }) =
   await expect(menu).not.toHaveAttribute("open");
 });
 
+test("the home page links every collection", async ({ page }) => {
+  await page.goto("/collections");
+  const all = await page.locator(".collection-card").evaluateAll((els) => els.map((a) => a.getAttribute("href")));
+  await page.goto("/");
+  const links = page.getByRole("region", { name: "Collections" }).getByRole("listitem").getByRole("link");
+  expect(await links.evaluateAll((els) => els.map((a) => a.getAttribute("href")))).toEqual(all.slice(0, 18));
+});
+
+test("indexed tag pages leave the site name out of their title", async ({ page }) => {
+  const xml = await (await page.request.get("/sitemaps/tags.xml")).text();
+  const tag = xml.match(/\/tags\/([a-z0-9-]+)</)![1];
+  await page.goto(`/tags/${tag}`);
+  expect(await page.title()).not.toContain("Try Something");
+  await page.goto(`/tags/${tag}?sort=new`);
+  expect(await page.title()).toContain(" - Try Something");
+});
+
 test("the home page ends with category tiles that show real counts", async ({ page }) => {
   await page.goto("/");
   const browse = page.getByRole("region", { name: "Browse by category" });

@@ -28,7 +28,7 @@ export function announceContent() {
 /** Counts a tool page view (deduplicated server-side per visitor per day), with the surface it came from. */
 export function sendView(toolId: string, surface: string | null) {
   if (!trackingAllowed) return;
-  navigator.sendBeacon("/api/view", new Blob([JSON.stringify({ toolId, surface })], { type: "application/json" }));
+  navigator.sendBeacon("/api/view", new Blob([JSON.stringify({ toolId, surface, auto: navigator.webdriver })], { type: "application/json" }));
 }
 
 interface ConfirmOptions {

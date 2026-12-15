@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { acquisitionOf, cleanSurface, countryOf, isAutomation, isBot, isMobile, normalizePath, searchTerm, sourceOf } from "./analytics";
+import { acquisitionOf, cleanSurface, countryOf, isAutomation, isBot, isCloudNetwork, isMobile, normalizePath, searchTerm, sourceOf } from "./analytics";
 import {
   bumpSurfaceFunnel,
   markUserActive,
@@ -32,13 +32,15 @@ async function visitorKey(request: Request, day: string): Promise<string> {
 }
 
 /**
- * Traffic that never counts: crawlers, scripted browsers (screenshots, audits; the e2e server opts back in with
- * ANALYTICS_COUNT_AUTOMATION) and signed-in staff, whose own browsing would swamp an early audience.
+ * Traffic that never counts: crawlers, scripted browsers (by user agent, or by the page reporting navigator.webdriver;
+ * the e2e server opts back in with ANALYTICS_COUNT_AUTOMATION), cloud servers, and signed-in staff, whose own browsing
+ * would swamp an early audience.
  */
-function ignored(request: Request, user: { role: string } | null): boolean {
+function ignored(request: Request, user: { role: string } | null, body: Record<string, unknown> | null): boolean {
   const ua = request.headers.get("user-agent");
   if (isBot(ua)) return true;
-  if (isAutomation(ua) && env.ANALYTICS_COUNT_AUTOMATION !== "true") return true;
+  if ((isAutomation(ua) || body?.auto === true) && env.ANALYTICS_COUNT_AUTOMATION !== "true") return true;
+  if (isCloudNetwork((request as Request & { cf?: { asOrganization?: unknown } }).cf?.asOrganization)) return true;
   return isModerator(user?.role);
 }
 
@@ -78,7 +80,7 @@ export async function countOnce(request: Request, kind: "tries" | "views", user:
   const body = await readJson(request);
   const toolId = typeof body?.toolId === "string" ? body.toolId.slice(0, 64) : "";
   if (!toolId) return new Response(null, { status: 400 });
-  if (ignored(request, user)) return noContent;
+  if (ignored(request, user, body)) return noContent;
 
   const visitor = await visitorKey(request, today());
   const daily = kind === "views" ? 300 : 60;
@@ -110,7 +112,7 @@ export async function countImpressions(request: Request, user: { role: string } 
     items.push({ surface, toolId });
   }
   if (!items.length) return new Response(null, { status: 400 });
-  if (ignored(request, user)) return noContent;
+  if (ignored(request, user, body)) return noContent;
   const visitor = await visitorKey(request, today());
   if (!(await rateLimit(env.DB, `imp:${visitor}`, 200, 86400))) return noContent;
   await recordImpressions(env.DB, items);
@@ -138,7 +140,7 @@ export async function countPageView(request: Request, user: { id: string; role: 
     activeSeen.add(`${user.id}|${day}`);
     if (activeSeen.size > 5000) activeSeen.clear();
   }
-  if (ignored(request, user)) return noContent;
+  if (ignored(request, user, body)) return noContent;
 
   const visitor = await visitorKey(request, day);
   if (!(await rateLimit(env.DB, `pv:${visitor}`, 500, 86400))) return noContent;
@@ -153,7 +155,7 @@ export async function countPageView(request: Request, user: { id: string; role: 
     source: sourceOf(body?.referrer, body?.tag, host),
     country: countryOf(cf?.country),
   });
-  await startVisit(env.DB, visitor, day, acquisitionOf(body, host));
+  await startVisit(env.DB, visitor, day, acquisitionOf(body, host), path);
   const term = path === "/explore" || path.startsWith("/explore/") ? searchTerm(body?.q) : null;
   if (term && (await rateLimit(env.DB, `q:${visitor}:${term}`, 1, 86400))) await recordSearch(env.DB, day, term);
   if (Math.random() < 0.01) {

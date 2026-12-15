@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acquisitionOf, cleanSurface, funnelSteps, isAutomation, isBot, MIN_SAMPLE, rateOf, withUnattributed } from "../../src/lib/analytics";
+import { acquisitionOf, cleanSurface, funnelSteps, isAutomation, isBot, isCloudNetwork, MIN_SAMPLE, rateOf, withUnattributed } from "../../src/lib/analytics";
 
 describe("traffic filters", () => {
   it("flags scripted browsers that run JavaScript", () => {
@@ -7,6 +7,15 @@ describe("traffic filters", () => {
     expect(isAutomation("Mozilla/5.0 ... Chrome-Lighthouse")).toBe(true);
     expect(isAutomation("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")).toBe(false);
     expect(isAutomation(null)).toBe(false);
+  });
+
+  it("flags cloud servers but not networks people browse through", () => {
+    for (const org of ["Alibaba (US) Technology Co., Ltd.", "Amazon.com, Inc.", "AMAZON-02", "Google Cloud", "DigitalOcean, LLC", "OVH SAS", "Hetzner Online GmbH"]) {
+      expect(isCloudNetwork(org), org).toBe(true);
+    }
+    for (const org of ["China Telecom", "Viettel Group", "Comcast Cable", "Cloudflare, Inc.", "Akamai Technologies", "Google LLC", "Microsoft Corporation", "", undefined]) {
+      expect(isCloudNetwork(org), String(org)).toBe(false);
+    }
   });
 
   it("still treats a missing user agent as a bot", () => {

@@ -69,8 +69,8 @@ Every action is recorded in the moderation history. Never edit statuses directly
 ### What is counted, and what isn't
 
 - **Visitor**: a salted hash of the IP address that changes every UTC day. One visitor per network per day, so a household or office counts as one and one person on two networks as two. Nobody can be followed across days, so every "unique" number is **per day**; over a range they are **visitor-days**, never distinct people.
-- **Not counted**: browsers that block JavaScript or send Global Privacy Control / Do Not Track, crawlers, scripted browsers (headless Chrome, Lighthouse, Playwright and similar), signed-in moderators and admins, and staff pages. Counts are a floor, not a census.
-- Only daily totals are stored. The per-visitor state the funnel needs (`visit_day`: hash, source, two flags) is deleted after two days. Older totals are never rewritten.
+- **Not counted**: browsers that block JavaScript or send Global Privacy Control / Do Not Track, crawlers, scripted browsers (headless Chrome, Lighthouse, Playwright and similar, or any that reports `navigator.webdriver`), cloud and hosting networks (`isCloudNetwork` in `src/lib/analytics.ts`), signed-in moderators and admins, and staff pages. Counts are a floor, not a census. Bots on home networks with an ordinary browser still get through: a day with many visits and few engaged is usually one, so read Engaged before Visitor-days.
+- Only daily totals are stored. The per-visitor state the funnel needs (`visit_day`: hash, source, first page, two flags) is deleted after two days. Older totals are never rewritten.
 
 ### Definitions
 
@@ -87,13 +87,14 @@ Every action is recorded in the moderation history. Never edit statuses directly
 | Place: engaged / tried | Visitor-days that saw a card on, or opened a tool from, a place; and that clicked Try from it |
 | Try rate (place, collection) | Tried ÷ engaged for that place |
 | Try rate (source) | Clicked Try ÷ visits for that source |
+| Landing pages | The first counted page of a visit from a known source; same visitor-day steps. Direct or unknown visits are left out |
 | Unattributed | Tool views and try clicks counted per tool but not credited to a place (before places were tracked on 2026-10-23, or a button outside any place) |
 | Verified makers with try clicks | Accounts with a published, verified "I made this" listing that got at least one try click |
 
 - Rates below 30 in the denominator show as "too few". "Seen often, rarely tried" needs 50 cards seen. Treat both as prompts to look, not rankings.
 - Tool views and try clicks are **not** a funnel: a try can come straight from a card. That's why the old "try clicks ÷ tool views" rate is gone.
 - **Source** is `utm_source` (or `ref`), else the referring site, else "Direct or unknown". Medium and campaign come only from `utm_medium` / `utm_campaign`; nothing is inferred. Link campaigns as `?utm_source=<name>&utm_medium=<medium>&utm_campaign=<name>`.
-- The funnel, sources and per-place visitor-days start on the day migration 0016 shipped; a range reaching further back says so.
+- The funnel, sources and per-place visitor-days start on the day migration 0016 shipped; a range reaching further back says so. Landing pages start with migration 0024.
 - **Retention**: signed-in accounts only (staff excluded), active = loaded a page while signed in. Accounts that send GPC / DNT aren't marked active, so retention for them reads low. Signed-out retention is unavailable by design.
 - Makers and finders see the counts for their own published tools in My submissions.
 
@@ -103,6 +104,7 @@ Run these against the environment's D1 (`npx wrangler d1 execute DB --remote [--
 
 - Visitor-days and page views: `SELECT SUM(visitors), SUM(views) FROM site_stat_daily WHERE day BETWEEN '<from>' AND '<to>'`
 - Funnel: `SELECT SUM(visits), SUM(engaged), SUM(tried) FROM funnel_source_daily WHERE day BETWEEN ...`; the source table is the same rows grouped by `source, medium, campaign`.
+- Landing pages: `SELECT source, path, SUM(visits), SUM(engaged), SUM(tried) FROM funnel_landing_daily WHERE day BETWEEN ... GROUP BY 1, 2`.
 - Per place: `surface_stat_daily` (cards seen, views, tries) and `funnel_surface_daily` (visitor-days); collections are the `collection:<slug>` rows.
 - Unattributed: `SUM(tries)` from `tool_stat_daily` minus `SUM(tries)` from `surface_stat_daily` over the same days.
 - End to end: open the site in a private window with `?utm_source=check`, scroll past a few cards, click one Try; within a minute the source row shows 1 visit, 1 engaged, 1 clicked Try. A second Try the same day changes nothing in the funnel.

@@ -19,6 +19,7 @@ const { path } = Astro.props;
       medium: q.get("utm_medium"),
       campaign: q.get("utm_campaign"),
       q: q.get("q"),
+      auto: navigator.webdriver,
     };
     navigator.sendBeacon("/api/pv", new Blob([JSON.stringify(body)], { type: "application/json" }));
   }

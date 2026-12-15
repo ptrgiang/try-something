@@ -6,6 +6,7 @@ import BarChart from "../../components/BarChart.astro";
 import {
   collectionStats,
   funnelTotals,
+  landingFunnel,
   makerValue,
   quietTools,
   retentionCohorts,
@@ -28,7 +29,7 @@ if (!isModerator(user.role)) return Astro.rewrite("/403");
 const raw = Number(Astro.url.searchParams.get("days"));
 const days = (RANGES as readonly number[]).includes(raw) ? (raw as RangeDays) : 30;
 const range = dateRange(days);
-const [now, before, daily, tools, pages, countries, cohorts, searches, surfaceRows, collections, quiet, funnel, sources, reach, makers] = await Promise.all([
+const [now, before, daily, tools, pages, countries, cohorts, searches, surfaceRows, collections, quiet, funnel, sources, landings, reach, makers] = await Promise.all([
   statTotals(env.DB, range.from, range.to),
   statTotals(env.DB, range.prevFrom, range.prevTo),
   statDaily(env.DB, range.days),
@@ -42,6 +43,7 @@ const [now, before, daily, tools, pages, countries, cohorts, searches, surfaceRo
   quietTools(env.DB, range.from, range.to),
   funnelTotals(env.DB, range.from, range.to),
   sourceFunnel(env.DB, range.from, range.to),
+  landingFunnel(env.DB, range.from, range.to),
   surfaceFunnel(env.DB, range.from, range.to),
   makerValue(env.DB, range.from, range.to),
 ]);
@@ -58,6 +60,7 @@ const rate = (num: number, den: number) => {
 const tile = (label: string, key: keyof typeof now, hint?: string) => ({ label, value: fmt(now[key]), change: change(now[key], before[key]), hint });
 const traffic = [
   tile("Visitor-days", "visitors", "Once per visitor per UTC day, summed: not distinct people"),
+  { label: "Engaged visitor-days", value: fmt(funnel.engaged), change: "", hint: "Saw a card or opened a tool. Steadier than visits when bots load one page and leave" },
   tile("Page views", "pageViews", "Every counted page load"),
   tile("Tool views", "toolViews", "Once per visitor per tool per day"),
   tile("Try clicks", "tries", "Once per visitor per tool per day"),
@@ -178,6 +181,27 @@ const funnelPartial = funnel.since && funnel.since > range.from;
         </div>
       ) : <p class="muted">No visits with a known funnel in this period.</p>}
       <p class="muted small-note">All columns are visitor-days. Try rate = clicked Try ÷ visits.</p>
+
+      <h3 class="stats-sub">Landing pages</h3>
+      <p class="muted small-note">The first page of each visit from a known source, for example which pages ChatGPT or Google sends people to. Direct or unknown visits aren't listed.</p>
+      {landings.length ? (
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Source</th><th>Page</th><th class="num">Visits</th><th class="num">Engaged</th><th class="num">Clicked Try</th></tr></thead>
+            <tbody>
+              {landings.map((l) => (
+                <tr>
+                  <td class="stats-key">{l.source}</td>
+                  <td class="stats-key">{l.path === "/404" ? "Not found" : <a href={l.path}>{l.path}</a>}</td>
+                  <td class="num">{fmt(l.visits)}</td>
+                  <td class="num">{fmt(l.engaged)}</td>
+                  <td class="num">{fmt(l.tried)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : <p class="muted">No visits from a known source in this period.</p>}
     </section>
 
     <section class="stats-group" aria-labelledby="stats-traffic">

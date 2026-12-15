@@ -96,7 +96,7 @@ let timer: number | undefined;
 function flush() {
   window.clearTimeout(timer);
   if (!queue.length) return;
-  navigator.sendBeacon("/api/impressions", new Blob([JSON.stringify({ items: queue.splice(0, 60) })], { type: "application/json" }));
+  navigator.sendBeacon("/api/impressions", new Blob([JSON.stringify({ items: queue.splice(0, 60), auto: navigator.webdriver })], { type: "application/json" }));
   writeJson(SEEN_KEY, [...sent].slice(-800));
   if (queue.length) flush();
 }
