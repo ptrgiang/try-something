@@ -1463,6 +1463,9 @@ textarea {
 .detail > .credits {
   margin: 0;
 }
+.detail > .tool-guide + .credits {
+  margin-top: 10px;
+}
 .detail .section-title {
   margin-top: 6px;
 }
