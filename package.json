@@ -27,7 +27,7 @@
     "ship:check": "node scripts/ship-check.mjs"
   },
   "dependencies": {
-    "@astrojs/cloudflare": "^14.4.1",
+    "@astrojs/cloudflare": "^15.0.0",
     "@fontsource-variable/fraunces": "^5.3.0",
     "@fontsource-variable/manrope": "^5.3.0",
     "@fontsource/caveat": "^5.3.0",
