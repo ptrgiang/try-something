@@ -33,6 +33,7 @@ const intro = info.description;
 const heading = info.title ?? tagHeading(tag);
 const label = CATEGORIES.find((c) => c.id === category)?.label;
 const filtered = Boolean(category) || sort !== "picks";
+const noindex = filtered || all < TAG_INDEX_MIN;
 const moreHref = `/explore${category ? `/${category}` : ""}?${new URLSearchParams({ tag })}`;
 const description = intro ?? `${all} hand-picked ${all === 1 ? "tool" : "tools"} tagged #${tag} that you can try in your browser, each one tried by a person.`;
 const jsonLd = [
@@ -40,7 +41,7 @@ const jsonLd = [
   crumbsLd([{ name: "Explore", path: "/explore" }, { name: heading, path: `/tags/${tag}` }]),
 ];
 ---
-<Base title={countedTitle(heading, all)} brand={!(filtered || all < TAG_INDEX_MIN)} description={description} nav="explore" path={`/tags/${tag}`} noindex={filtered || all < TAG_INDEX_MIN} headerSearch={false} jsonLd={jsonLd} og={filtered ? undefined : tagCard(tag, all, tools)}>
+<Base title={countedTitle(heading, all)} brand={noindex} description={description} nav="explore" path={`/tags/${tag}`} noindex={noindex} headerSearch={false} jsonLd={jsonLd} og={filtered ? undefined : tagCard(tag, all, tools)}>
   <div class="explore-head tag-head">
     <div>
       <p class="eyebrow"><a href="/explore">Explore</a> · #{tag}</p>
