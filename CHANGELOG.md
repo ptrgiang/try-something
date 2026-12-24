@@ -7,6 +7,18 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 ### Added
 
 - Tool pages can carry a short editor's guide: how to use the tool, what is good to know first, and similar tools with how each one differs. Admins write it in `/admin/tools`; empty sections stay off the page (migration 0025).
+- Weekly picks email digest (`5 things worth trying, once a week`): opt-in signup on the home page and `/collections`, one-click unsubscribe at `/digest/unsubscribe`, and an admin composer/sender at `/admin/digest` (migration 0026).
+- Automatic "Your tool is live" email sent when an editor approves a submission, giving makers direct links to their listing, verification and embeddable badge.
+- Optional checked facts (price, account, source code) right on the moderation approval form, saved onto the published tool in one step.
+- One-click tag merge on `/admin/tags` and popular tag suggestions on `/submit`.
+- A "Maker & sign-in views" tile on `/admin/stats` separating `/submit`, `/login` and `/makers` from explorer traffic.
+
+### Changed
+
+- Tag parsing splits on commas, `#` and newlines instead of spaces so multi-word tags stay hyphenated, and singular/plural aliases (`image` → `images`, `converter` → `converters`, `games` → `game`, etc.) 301-redirect to one canonical tag and stay out of sitemaps and `/llms.txt`.
+- Non-discovery pages (`/submit`, `/login`, `/makers`, `/404`) stay out of the discovery funnel so conversion rates reflect real explorers.
+- Anonymous catalog HTML responses set edge caching (`public, max-age=0, s-maxage=300, stale-while-revalidate=3600`, `Vary: Cookie`), and tool cards with real cover images skip embedding hidden fallback SVGs.
+- Home page hero and search spacing tightened and the floating submit nudge removed from `/` so visitors reach browsable tools sooner.
 
 ## [0.7.0] - 2026-12-15
 
