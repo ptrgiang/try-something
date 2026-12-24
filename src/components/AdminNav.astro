@@ -4,7 +4,7 @@ import { env } from "cloudflare:workers";
 import { newFeedbackCount, openReportCount, pendingUpdateCount, queueCounts } from "../lib/db";
 
 interface Props {
-  current: "submissions" | "updates" | "reports" | "feedback" | "comments" | "lists" | "tools" | "collections" | "tags" | "stats" | "users";
+  current: "submissions" | "updates" | "reports" | "feedback" | "comments" | "lists" | "tools" | "collections" | "tags" | "stats" | "digest" | "users";
 }
 const { current } = Astro.props;
 const user = Astro.locals.user;
@@ -21,7 +21,7 @@ const tabs = [
   { id: "collections", href: "/admin/collections", label: "Collections", badge: 0 },
   { id: "tags", href: "/admin/tags", label: "Tags", badge: 0 },
   { id: "stats", href: "/admin/stats", label: "Stats", badge: 0 },
-  ...(user?.role === "admin" ? [{ id: "users", href: "/admin/users", label: "Roles", badge: 0 }] : []),
+  ...(user?.role === "admin" ? [{ id: "digest", href: "/admin/digest", label: "Digest", badge: 0 }, { id: "users", href: "/admin/users", label: "Roles", badge: 0 }] : []),
 ];
 ---
 <nav class="admin-nav" aria-label="Moderation">

@@ -2,8 +2,9 @@
 import { env } from "cloudflare:workers";
 import Base from "../../../layouts/Base.astro";
 import { applyModeration, findDuplicate, getSubmission, submissionHistory } from "../../../lib/db";
+import { toolPublishedEmail } from "../../../lib/email";
 import { isModerator, moderatorTransition, STATUS_LABELS, type ModeratorAction } from "../../../lib/moderation";
-import { plainText } from "../../../lib/validation";
+import { parseFacts, plainText, TOOL_ACCOUNTS, TOOL_PRICES, type ToolFacts } from "../../../lib/validation";
 import { LINT_FIELDS, listingWarnings } from "../../../lib/listing-lint";
 
 const user = Astro.locals.user;
@@ -14,22 +15,45 @@ if (!sub) return Astro.rewrite("/404");
 
 let error = "";
 let notice = "";
+let factValues: ToolFacts = { price: "", account: "", sourceUrl: "" };
 if (Astro.request.method === "POST") {
   const form = await Astro.request.formData();
   const action = String(form.get("action") ?? "") as ModeratorAction;
   const reason = plainText(form.get("reason"), 600);
   const useImage = form.get("useImage") === "on";
   const useUpload = form.get("useUpload") === "on";
+  const factErrors: Record<string, string> = {};
+  factValues = parseFacts(
+    { price: form.get("price"), account: form.get("account"), sourceUrl: form.get("sourceUrl") },
+    factErrors,
+  );
   const t = moderatorTransition(user, sub, action, reason);
   if (!t.ok) {
     error = t.error;
     Astro.response.status = t.status;
+  } else if (action === "approve" && factErrors.sourceUrl) {
+    error = factErrors.sourceUrl;
+    Astro.response.status = 400;
   } else {
-    const result = await applyModeration(env.DB, sub, user.id, action, t.to, reason, useImage, useUpload);
+    const result = await applyModeration(env.DB, sub, user.id, action, t.to, reason, useImage, useUpload, action === "approve" ? factValues : undefined);
     if (result.conflict) {
       error = result.conflict;
       Astro.response.status = 409;
     } else {
+      if (action === "approve" && result.slug && env.EMAIL && env.EMAIL_FROM) {
+        const to = await env.DB.prepare(`SELECT email FROM "user" WHERE id = ?`).bind(sub.user_id).first<{ email: string }>();
+        if (to?.email) {
+          try {
+            await env.EMAIL.send({
+              from: { name: "Try Something", email: env.EMAIL_FROM },
+              to: to.email,
+              ...toolPublishedEmail({ name: sub.name, slug: result.slug, made: sub.origin === "made" }),
+            });
+          } catch (err) {
+            console.error("publish email failed", err);
+          }
+        }
+      }
       return Astro.redirect(`/admin/submissions/${sub.id}?done=${action}${result.slug ? `&slug=${result.slug}` : ""}`, 303);
     }
   }
@@ -122,6 +146,24 @@ const can = (a: ModeratorAction) => moderatorTransition(user, sub!, a, "reason o
             <label class="check"><input type="checkbox" name="useImage" checked /> Keep the site's share image{sub.image_key ? " (used if the upload is left out)" : ""}</label>
           )}
           {!sub.image_key && !sub.image_url && <p class="muted small-note">No image: the generated illustration will be used.</p>}
+          {can("approve") && (
+            <fieldset class="field facts-fields">
+              <legend>Checked facts (optional, saved on publish)</legend>
+              <p class="hint">Record what you confirmed on the site while testing it. Leave on “Not checked” rather than guess.</p>
+              <label for="price">Price</label>
+              <select id="price" name="price">
+                <option value="" selected={!factValues.price}>Not checked</option>
+                {TOOL_PRICES.map((p) => <option value={p.id} selected={p.id === factValues.price}>{p.label}</option>)}
+              </select>
+              <label for="account">Account</label>
+              <select id="account" name="account">
+                <option value="" selected={!factValues.account}>Not checked</option>
+                {TOOL_ACCOUNTS.map((a) => <option value={a.id} selected={a.id === factValues.account}>{a.label}</option>)}
+              </select>
+              <label for="sourceUrl">Source code</label>
+              <input id="sourceUrl" name="sourceUrl" type="url" value={factValues.sourceUrl} placeholder="https://github.com/owner/repo" />
+            </fieldset>
+          )}
           <div class="decision-buttons">
             {can("start_review") && <button class="btn" name="action" value="start_review">Start review</button>}
             {can("approve") && <button class="btn btn-dark" name="action" value="approve">Approve & publish</button>}

@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { acquisitionOf, cleanSurface, countryOf, isAutomation, isBot, isCloudNetwork, isMobile, normalizePath, searchTerm, sourceOf } from "./analytics";
+import { acquisitionOf, cleanSurface, countryOf, isAutomation, isBot, isCloudNetwork, isDiscoveryPath, isMobile, normalizePath, searchTerm, sourceOf } from "./analytics";
 import {
   bumpSurfaceFunnel,
   markUserActive,
@@ -157,7 +157,7 @@ export async function countPageView(request: Request, user: { id: string; role: 
     source: sourceOf(body?.referrer, body?.tag, host),
     country: countryOf(cf?.country),
   });
-  await startVisit(env.DB, visitor, day, acquisitionOf(body, host), path);
+  if (isDiscoveryPath(path)) await startVisit(env.DB, visitor, day, acquisitionOf(body, host), path);
   const term = path === "/explore" || path.startsWith("/explore/") ? searchTerm(body?.q) : null;
   if (term && (await rateLimit(env.DB, `q:${visitor}:${term}`, 1, 86400))) await recordSearch(env.DB, day, term);
   if (Math.random() < 0.01) {

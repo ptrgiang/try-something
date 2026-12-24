@@ -62,6 +62,7 @@ const traffic = [
   tile("Visitor-days", "visitors", "Once per visitor per UTC day, summed: not distinct people"),
   { label: "Engaged visitor-days", value: fmt(funnel.engaged), change: "", hint: "Saw a card or opened a tool. Steadier than visits when bots load one page and leave" },
   tile("Page views", "pageViews", "Every counted page load"),
+  tile("Maker & sign-in views", "makerPageViews", "/submit, /login and /makers (kept out of the discovery funnel)"),
   tile("Tool views", "toolViews", "Once per visitor per tool per day"),
   tile("Try clicks", "tries", "Once per visitor per tool per day"),
 ];
@@ -106,7 +107,7 @@ const funnelPartial = funnel.since && funnel.since > range.from;
     <section class="stats-group" aria-labelledby="stats-funnel">
       <h2 id="stats-funnel">Discovery funnel</h2>
       <p class="muted small-note">
-        Visited = a counted page load; Engaged = saw a card or opened a tool; Clicked Try = opened a tool's site (not proof they used it).
+        Visited = a counted explorer page load (excludes /submit, /login, /makers and /404); Engaged = saw a card or opened a tool; Clicked Try = opened a tool's site (not proof they used it).
         Each visitor counts once per UTC day per step, and the steps nest: everyone who clicked Try also counts as engaged.
         {funnelPartial && <> Tracked since {dayLabel(funnel.since!)}, so earlier days in this range aren't included.</>}
       </p>

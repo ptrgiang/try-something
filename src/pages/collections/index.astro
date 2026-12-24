@@ -3,6 +3,7 @@ import { toolImageSrc } from "../../lib/tool-image";
 import { env } from "cloudflare:workers";
 import Base from "../../layouts/Base.astro";
 import ToolCover from "../../components/ToolCover.astro";
+import DigestSignup from "../../components/DigestSignup.astro";
 import { collectionPreviews, listCollections } from "../../lib/db";
 import { collectionIndexLd, crumbsLd } from "../../lib/seo";
 import { distinctPicks } from "../../lib/util";
@@ -38,5 +39,6 @@ const jsonLd = [
     ) : (
       <p class="empty">No collections yet.</p>
     )}
+    <DigestSignup compact />
   </div>
 </Base>

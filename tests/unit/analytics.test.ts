@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { change, cleanSurface, countryOf, dateRange, isBot, isMobile, normalizePath, searchTerm, sourceOf } from "../../src/lib/analytics";
+import { change, cleanSurface, countryOf, dateRange, isBot, isDiscoveryPath, isMobile, normalizePath, searchTerm, sourceOf } from "../../src/lib/analytics";
 
 describe("normalizePath", () => {
   it("accepts public routes and trims a trailing slash", () => {
@@ -14,6 +14,14 @@ describe("normalizePath", () => {
   it("drops staff pages, unknown routes and junk", () => {
     for (const p of ["/admin/stats", "/me/settings", "/api/pv", "/tools/a/b", "/wp-login.php", "/tools/<x>", "", 42, null, `/${"a".repeat(130)}`]) {
       expect(normalizePath(p)).toBeNull();
+    }
+  });
+  it("keeps maker/login/404 pages out of the discovery funnel", () => {
+    for (const p of ["/", "/explore", "/explore/design", "/tools/haikei", "/collections/make-some-noise", "/tags/svg", "/discover", "/about"]) {
+      expect(isDiscoveryPath(p), p).toBe(true);
+    }
+    for (const p of ["/submit", "/login", "/makers", "/404", "/privacy", "/terms", "/contribute"]) {
+      expect(isDiscoveryPath(p), p).toBe(false);
     }
   });
 });

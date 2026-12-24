@@ -7,6 +7,16 @@ const PAGE_PATHS = [
   /^\/(tools|collections|users|tags|explore)\/[a-z0-9][a-z0-9_-]{0,79}$/,
 ];
 
+const NON_DISCOVERY_PATHS = new Set(["/submit", "/login", "/makers", "/404", "/privacy", "/terms", "/contribute"]);
+
+/**
+ * Only explorer-facing pages enter the discovery funnel (visit_day / funnel_*).
+ * Maker submission, sign-in and 404 pages stay in page_stat_daily without diluting explorer conversion rates.
+ */
+export function isDiscoveryPath(path: string): boolean {
+  return !NON_DISCOVERY_PATHS.has(path);
+}
+
 export function normalizePath(raw: unknown): string | null {
   if (typeof raw !== "string" || raw.length > 120) return null;
   const path = raw.length > 1 ? raw.replace(/\/+$/, "").toLowerCase() : raw;

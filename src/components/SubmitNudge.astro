@@ -7,8 +7,8 @@ interface Props {
   path: string;
 }
 const { path } = Astro.props;
-// /makers is one long submit pitch already.
-const hidden = ["/submit", "/makers", "/login", "/admin", "/me"].some((p) => path === p || path.startsWith(`${p}/`));
+// Keep the homepage focused on exploring tools (header and hero already invite submissions); /makers is a submit pitch.
+const hidden = path === "/" || ["/submit", "/makers", "/login", "/admin", "/me"].some((p) => path === p || path.startsWith(`${p}/`));
 ---
 {!hidden && (
   <aside class="nudge" aria-label="Submit a tool" data-nudge hidden>
@@ -43,7 +43,7 @@ const hidden = ["/submit", "/makers", "/login", "/admin", "/me"].some((p) => pat
       lastY = y;
       if (!down) return;
       const nearEnd = y + window.innerHeight >= document.documentElement.scrollHeight - 40;
-      if (y > window.innerHeight * 0.4 || nearEnd) show();
+      if (y > window.innerHeight * 0.75 || nearEnd) show();
     };
     const dismiss = () => {
       nudge.classList.remove("is-in");

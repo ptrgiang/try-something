@@ -17,9 +17,8 @@ interface Props {
 const { name, art, url, imageSrc, eager = false, priority = false } = Astro.props;
 const host = displayHost(url);
 ---
-<div class="cover">
-  <CoverArt name={name} art={art} showTitle={!imageSrc} label={imageSrc ? "" : undefined} />
-  {imageSrc && (
+<div class="cover" data-cover-wrap data-cover-name={name}>
+  {imageSrc ? (
     <img
       src={imageSrc}
       alt={`${name} preview image from ${host}`}
@@ -29,5 +28,7 @@ const host = displayHost(url);
       referrerpolicy="no-referrer"
       data-cover
     />
+  ) : (
+    <CoverArt name={name} art={art} showTitle={true} />
   )}
 </div>

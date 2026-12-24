@@ -1,11 +1,20 @@
 <script>
-  // Failed share images reveal the generated art underneath; icon-like images are shown whole.
+  // Failed share images fall back to a clean titled placeholder; icon-like images are shown whole.
   const fit = (img: HTMLImageElement) => {
     if (!img.naturalWidth) return;
     img.classList.add("is-loaded");
     if (img.naturalWidth / img.naturalHeight < 1.4) img.classList.add("fit-contain");
   };
-  const fail = (img: HTMLImageElement) => img.remove();
+  const fail = (img: HTMLImageElement) => {
+    const wrap = img.closest<HTMLElement>("[data-cover-wrap]");
+    img.remove();
+    if (wrap && !wrap.querySelector(".cover-fallback")) {
+      const fb = document.createElement("div");
+      fb.className = "cover-fallback";
+      fb.textContent = wrap.dataset.coverName ?? "";
+      wrap.appendChild(fb);
+    }
+  };
   const check = () =>
     document.querySelectorAll<HTMLImageElement>("img[data-cover]").forEach((img) => {
       if (img.complete) (img.naturalWidth ? fit(img) : fail(img));

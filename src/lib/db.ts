@@ -1,6 +1,6 @@
 // D1 queries. Every public query filters on status = 'published'.
 
-import type { SubmissionInput, ToolAccount, ToolEditInput, ToolPrice, ToolUpdateInput } from "./validation";
+import type { SubmissionInput, ToolAccount, ToolEditInput, ToolFacts, ToolPrice, ToolUpdateInput } from "./validation";
 import { AUTO_HIDE_REPORTS, RESURFACE_COOLDOWN_DAYS, UPDATE_WINDOW_DAYS, type CommentStatus, type SubmissionStatus } from "./moderation";
 import { MUTABLE_KINDS, NOTIFY_STATUSES, type MutableKind, type NotificationRow } from "./notifications";
 import { picksOrder, type PicksInput } from "./picks";
@@ -8,7 +8,7 @@ import type { Acquisition } from "./analytics";
 import type { FeedbackInput, FeedbackKind } from "./feedback";
 import { newId, nowIso } from "./util";
 import { parseQuery } from "./search";
-import { parseSimilar, parseTags, slugify } from "./validation";
+import { parseSimilar, parseTags, slugify, TAG_ALIASES } from "./validation";
 
 export interface ToolArt {
   palette?: string[];
@@ -472,6 +472,40 @@ export async function setTagInfo(db: D1Database, tag: string, info: { title: str
 }
 
 /**
+ * Merges `fromTag` into `toTag` across every tool (published or hidden), deduplicating each tool's tag list.
+ * Preserves target's tag_info if set, otherwise copies the source's; removes source tag_info and logs an audit row.
+ */
+export async function mergeTag(db: D1Database, fromTag: string, toTag: string, actorId: string): Promise<number> {
+  if (!fromTag || !toTag || fromTag === toTag) return 0;
+  const { results } = await db
+    .prepare(`SELECT id, tags FROM tool WHERE EXISTS (SELECT 1 FROM json_each(tags) j WHERE j.value = ?)`)
+    .bind(fromTag)
+    .all<{ id: string; tags: string }>();
+  const now = nowIso();
+  const [fromInfo, toInfo] = await Promise.all([tagInfo(db, fromTag), tagInfo(db, toTag)]);
+  const stmts: D1PreparedStatement[] = [];
+  for (const row of results) {
+    const next = [...new Set(parseJson<string[]>(row.tags, []).map((t) => (t === fromTag ? toTag : t)))].slice(0, 5);
+    stmts.push(db.prepare(`UPDATE tool SET tags = ?, updated_at = ? WHERE id = ?`).bind(JSON.stringify(next), now, row.id));
+  }
+  if ((fromInfo.title || fromInfo.description) && !toInfo.title && !toInfo.description) {
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO tag_info (tag, title, description, updated_at, updated_by) VALUES (?,?,?,?,?)
+           ON CONFLICT(tag) DO UPDATE SET title = excluded.title, description = excluded.description, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+        )
+        .bind(toTag, fromInfo.title ?? "", fromInfo.description ?? "", now, actorId),
+    );
+  }
+  stmts.push(db.prepare(`DELETE FROM tag_info WHERE tag = ?`).bind(fromTag));
+  stmts.push(auditStmt(db, { actorId, action: "tag_merge", from: fromTag, to: toTag, reason: `Merged #${fromTag} into #${toTag} (${results.length} tools)` }));
+  // D1 batches stay small and fast; chunk only if a tag ever exceeds 80 tools.
+  for (let i = 0; i < stmts.length; i += 80) await db.batch(stmts.slice(i, i + 80));
+  return results.length;
+}
+
+/**
  * A tag page with fewer tools than this is thin: kept out of the sitemap and noindexed. Two and three-tool pages
  * were a third of the indexed site and repeated the category and collection lists, which hurts the whole site.
  */
@@ -493,7 +527,8 @@ export async function sitemapEntries(db: D1Database) {
        LEFT JOIN tag_info i ON i.tag = g.tag ORDER BY g.tag`,
     )
     .all<{ tag: string; n: number; title: string | null; updated_at: string }>();
-  return { tools: tools.results, collections: collections.results, tags: tags.results };
+  // Filter out alias keys so legacy duplicates (e.g. #image alongside #images) never enter sitemaps or llms.txt.
+  return { tools: tools.results, collections: collections.results, tags: tags.results.filter((t) => !(t.tag in TAG_ALIASES)) };
 }
 
 // ---------- Duplicates ----------
@@ -756,6 +791,7 @@ export async function applyModeration(
   reason: string,
   useImage = true,
   useUpload = true,
+  facts?: ToolFacts,
 ): Promise<{ slug?: string; conflict?: string }> {
   const now = nowIso();
   const note = reason.trim() || null;
@@ -792,16 +828,20 @@ export async function applyModeration(
   const slug = await uniqueSlug(db, sub.name);
   const toolId = newId();
   const art = JSON.stringify(artFor(sub.name));
+  const price = facts?.price ?? "";
+  const account = facts?.account ?? "";
+  const sourceUrl = facts?.sourceUrl ?? "";
+  const factsCheckedAt = price || account || sourceUrl ? now : null;
   const [res] = await db.batch([
     guard,
     db
       .prepare(
-        `INSERT INTO tool (id, slug, name, url, canonical_key, tagline, try_this, why, category, tags, maker_name, maker_url, image_url, image_key, art, status, submission_id, submitted_by, credit_type, published_at, updated_at)
-         SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'published',?,?,?,?,? WHERE changes() > 0`,
+        `INSERT INTO tool (id, slug, name, url, canonical_key, tagline, try_this, why, category, tags, maker_name, maker_url, image_url, image_key, art, status, submission_id, submitted_by, credit_type, price, account, source_url, facts_checked_at, published_at, updated_at)
+         SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'published',?,?,?,?,?,?,?,?,? WHERE changes() > 0`,
       )
       .bind(
         toolId, slug, sub.name, sub.url, sub.canonical_key, sub.tagline, sub.try_this, sub.why, sub.category,
-        JSON.stringify(sub.tags), sub.maker_name, sub.maker_url, useImage ? sub.image_url : null, useUpload ? sub.image_key : null, art, sub.id, sub.user_id, sub.origin, now, now,
+        JSON.stringify(sub.tags), sub.maker_name, sub.maker_url, useImage ? sub.image_url : null, useUpload ? sub.image_key : null, art, sub.id, sub.user_id, sub.origin, price, account, sourceUrl, factsCheckedAt, now, now,
       ),
     db.prepare(`UPDATE submission SET tool_id = ? WHERE id = ? AND status = 'published'`).bind(toolId, sub.id),
     audit,
@@ -1928,6 +1968,7 @@ export async function topSearches(db: D1Database, from: string, to: string, limi
 export interface StatTotals {
   visitors: number;
   pageViews: number;
+  makerPageViews: number;
   mobileVisitors: number;
   toolViews: number;
   tries: number;
@@ -1949,6 +1990,7 @@ export async function statTotals(db: D1Database, from: string, to: string): Prom
       `SELECT
         (SELECT COALESCE(SUM(visitors), 0) FROM site_stat_daily WHERE day BETWEEN ?1 AND ?2) AS visitors,
         (SELECT COALESCE(SUM(views), 0) FROM site_stat_daily WHERE day BETWEEN ?1 AND ?2) AS pageViews,
+        (SELECT COALESCE(SUM(views), 0) FROM page_stat_daily WHERE path IN ('/submit','/login','/makers') AND day BETWEEN ?1 AND ?2) AS makerPageViews,
         (SELECT COALESCE(SUM(mobile_visitors), 0) FROM site_stat_daily WHERE day BETWEEN ?1 AND ?2) AS mobileVisitors,
         (SELECT COALESCE(SUM(views), 0) FROM tool_stat_daily WHERE day BETWEEN ?1 AND ?2) AS toolViews,
         (SELECT COALESCE(SUM(tries), 0) FROM tool_stat_daily WHERE day BETWEEN ?1 AND ?2) AS tries,
@@ -2897,4 +2939,62 @@ export async function setFeedbackStatus(db: D1Database, id: string, status: "new
     .bind(status, status === "done" ? nowIso() : null, status === "done" ? actorId : null, id)
     .run();
   return res.meta.changes > 0;
+}
+
+// ---------- Weekly digest ----------
+
+/** Opts an email into the weekly digest, reactivating it if previously unsubscribed. Returns its unsubscribe token. */
+export async function subscribeDigest(db: D1Database, email: string): Promise<{ token: string; created: boolean }> {
+  const existing = await db
+    .prepare(`SELECT token, status FROM digest_subscriber WHERE email = ?`)
+    .bind(email)
+    .first<{ token: string; status: string }>();
+  if (existing) {
+    if (existing.status !== "active") {
+      await db.prepare(`UPDATE digest_subscriber SET status = 'active', unsubscribed_at = NULL WHERE email = ?`).bind(email).run();
+    }
+    return { token: existing.token, created: false };
+  }
+  const token = `${newId()}${newId()}`;
+  await db
+    .prepare(`INSERT INTO digest_subscriber (email, token, status, created_at) VALUES (?, ?, 'active', ?)`)
+    .bind(email, token, nowIso())
+    .run();
+  return { token, created: true };
+}
+
+export async function unsubscribeDigest(db: D1Database, token: string): Promise<boolean> {
+  if (!token || token.length < 16) return false;
+  const res = await db
+    .prepare(`UPDATE digest_subscriber SET status = 'unsubscribed', unsubscribed_at = ? WHERE token = ? AND status = 'active'`)
+    .bind(nowIso(), token)
+    .run();
+  return res.meta.changes > 0;
+}
+
+export async function activeDigestSubscribers(db: D1Database): Promise<{ email: string; token: string }[]> {
+  const { results } = await db
+    .prepare(`SELECT email, token FROM digest_subscriber WHERE status = 'active' ORDER BY created_at ASC`)
+    .all<{ email: string; token: string }>();
+  return results;
+}
+
+export async function digestStats(db: D1Database): Promise<{ active: number; unsubscribed: number; issues: { id: string; subject: string; sent_count: number; sent_at: string }[] }> {
+  const [counts, issues] = await db.batch([
+    db.prepare(`SELECT SUM(status = 'active') AS active, SUM(status = 'unsubscribed') AS unsubscribed FROM digest_subscriber`),
+    db.prepare(`SELECT id, subject, sent_count, sent_at FROM digest_issue ORDER BY sent_at DESC LIMIT 10`),
+  ]);
+  const c = (counts.results[0] ?? {}) as { active?: number | null; unsubscribed?: number | null };
+  return {
+    active: Number(c.active ?? 0),
+    unsubscribed: Number(c.unsubscribed ?? 0),
+    issues: issues.results as { id: string; subject: string; sent_count: number; sent_at: string }[],
+  };
+}
+
+export async function recordDigestIssue(db: D1Database, input: { subject: string; intro: string; slugs: string[]; sentCount: number; actorId: string }): Promise<void> {
+  await db
+    .prepare(`INSERT INTO digest_issue (id, subject, intro, tool_slugs, sent_count, sent_by, sent_at) VALUES (?,?,?,?,?,?,?)`)
+    .bind(newId(), input.subject, input.intro, JSON.stringify(input.slugs), input.sentCount, input.actorId, nowIso())
+    .run();
 }

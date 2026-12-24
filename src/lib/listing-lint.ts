@@ -37,7 +37,7 @@ export const LINT_MESSAGES = {
 } as const;
 
 function hasTags(tags: LintInput["tags"]): boolean {
-  const list = Array.isArray(tags) ? tags : (tags ?? "").split(/[,\s#]+/);
+  const list = Array.isArray(tags) ? tags : (tags ?? "").split(/[,#\r\n]+/);
   return list.some((t) => t.replace(/[^a-z0-9-]/gi, "").length >= 2);
 }
 

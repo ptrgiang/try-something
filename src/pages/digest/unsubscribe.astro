@@ -1,0 +1,46 @@
+---
+import { env } from "cloudflare:workers";
+import Base from "../../layouts/Base.astro";
+import { unsubscribeDigest } from "../../lib/db";
+
+const token = (Astro.url.searchParams.get("token") ?? "").trim();
+let done = false;
+let invalid = false;
+
+if (Astro.request.method === "POST") {
+  let bodyToken = token;
+  if (!bodyToken) {
+    const form = await Astro.request.formData().catch(() => null);
+    bodyToken = String(form?.get("token") ?? "").trim();
+  }
+  done = await unsubscribeDigest(env.DB, bodyToken);
+  if (!done) invalid = true;
+}
+---
+<Base title="Unsubscribe" noindex>
+  <div class="page app-page">
+    <header class="page-head">
+      <p class="eyebrow">Weekly picks</p>
+      <h1 class="page-title">{done ? "You're unsubscribed" : "Unsubscribe from weekly picks"}</h1>
+    </header>
+    {done ? (
+      <div class="panel">
+        <p class="notice notice-success" role="status">We removed your address from the weekly digest. You won't hear from us again unless you subscribe again.</p>
+        <p><a class="btn" href="/explore">Back to Explore</a></p>
+      </div>
+    ) : invalid || !token ? (
+      <div class="panel">
+        <p class="notice">That unsubscribe link isn't active anymore (you may already be unsubscribed).</p>
+        <p><a class="btn" href="/explore">Back to Explore</a></p>
+      </div>
+    ) : (
+      <div class="panel">
+        <p>Click below to stop receiving the weekly Try Something picks email.</p>
+        <form method="post" class="form">
+          <input type="hidden" name="token" value={token} />
+          <button class="btn btn-dark" type="submit">Confirm unsubscribe</button>
+        </form>
+      </div>
+    )}
+  </div>
+</Base>

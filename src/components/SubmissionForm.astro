@@ -1,6 +1,7 @@
 ---
 import { env } from "cloudflare:workers";
 import Icon from "./Icon.astro";
+import { popularTags } from "../lib/db";
 import { CATEGORIES, TEXT_LIMITS, type FieldErrors } from "../lib/validation";
 import { TOOL_IMAGE_MAX_BYTES, TOOL_IMAGE_TARGET_SIDE } from "../lib/tool-image";
 import { LINT_FIELDS, type LintField, type ListingWarnings } from "../lib/listing-lint";
@@ -17,6 +18,7 @@ interface Props {
 }
 const { values = {}, errors = {}, submitLabel, withMetadata = true, currentCover = null, warnings = {} } = Astro.props;
 const uploads = Boolean(env.TOOL_IMAGES);
+const suggestedTags = await popularTags(env.DB, 12).catch(() => []);
 const v = (k: string) => values[k] ?? "";
 // Field errors are also listed at the top, in form order, each linking to its field.
 type FieldKey = keyof FieldErrors;
@@ -139,7 +141,13 @@ const nextStep = () => ++step;
       </div>
       <div class="field">
         <label for="tags">Tags <span class="optional">2 or 3 help people find it, up to 5</span></label>
-        <input id="tags" name="tags" type="text" value={v("tags")} maxlength="140" placeholder="svg, generative, music" aria-describedby="tags-warning" />
+        <input id="tags" name="tags" type="text" value={v("tags")} maxlength="140" placeholder="svg, generative, music" aria-describedby="tags-hint tags-warning" />
+        <p class="hint" id="tags-hint">Separate with commas. Reuse an existing tag when one fits.</p>
+        {suggestedTags.length > 0 && (
+          <div class="tag-suggestions" aria-label="Popular tags" data-tag-suggestions>
+            {suggestedTags.map((t) => <button type="button" class="chip tag-suggest" data-add-tag={t}>#{t}</button>)}
+          </div>
+        )}
         <p class="field-warning" id="tags-warning" data-warning-for="tags" hidden={!warnings.tags}>{warnings.tags?.join(" ")}</p>
       </div>
     </div>
@@ -226,6 +234,22 @@ const nextStep = () => ++step;
   const defaultCategoryHint = categoryHint?.dataset.categoryHint ?? "";
   categorySelect?.addEventListener("change", () => {
     if (categoryHint) categoryHint.textContent = categorySelect.selectedOptions[0]?.dataset.blurb || defaultCategoryHint;
+  });
+
+  // Quick-add popular tags so submitters reuse existing canonical tags instead of inventing one-offs.
+  const tagsInput = field("tags");
+  form?.querySelector("[data-tag-suggestions]")?.addEventListener("click", (e) => {
+    const chip = (e.target as Element).closest<HTMLButtonElement>("[data-add-tag]");
+    if (!chip || !tagsInput) return;
+    const tag = chip.dataset.addTag!;
+    const current = tagsInput.value
+      .split(/[,#\r\n]+/)
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    if (current.includes(tag) || current.length >= 5) return;
+    tagsInput.value = [...current, tag].join(", ");
+    tagsInput.dispatchEvent(new Event("input"));
+    tagsInput.dispatchEvent(new Event("change"));
   });
 
   // Covers are resized and re-encoded in the browser (smaller upload, no EXIF/GPS) before the form posts.

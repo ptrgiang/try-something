@@ -3,7 +3,8 @@ import { env } from "cloudflare:workers";
 import { getSessionUser } from "./lib/auth";
 
 const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
-const PRIVATE_PREFIXES = ["/feedback", "/admin", "/me", "/submit", "/login", "/api"];
+const PRIVATE_PREFIXES = ["/feedback", "/admin", "/me", "/submit", "/login", "/api", "/digest"];
+const NO_EDGE_CACHE_PREFIXES = ["/discover", "/surprise", "/logout", "/tried"];
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const { request, url, locals } = context;
@@ -41,5 +42,21 @@ export const onRequest = defineMiddleware(async (context, next) => {
     if (!headers.has("cache-control")) headers.set("cache-control", "private, no-store");
   }
   if (locals.user && !headers.has("cache-control")) headers.set("cache-control", "private, no-store");
+  const hasSessionCookie = (request.headers.get("cookie") ?? "").includes("better-auth.session_token");
+  const isDynamic = NO_EDGE_CACHE_PREFIXES.some((p) => url.pathname === p || url.pathname.startsWith(`${p}/`));
+  if (
+    request.method === "GET" &&
+    response.status === 200 &&
+    !locals.user &&
+    !hasSessionCookie &&
+    !isDynamic &&
+    !headers.has("cache-control") &&
+    !headers.has("set-cookie") &&
+    (headers.get("content-type") ?? "").includes("text/html")
+  ) {
+    // Cache anonymous catalog HTML at the edge while browsers still revalidate on reload.
+    headers.set("cache-control", "public, max-age=0, s-maxage=300, stale-while-revalidate=3600");
+    headers.append("vary", "Cookie");
+  }
   return response;
 });

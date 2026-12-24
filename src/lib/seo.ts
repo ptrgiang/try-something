@@ -128,7 +128,7 @@ export function tagHeading(tag: string): string {
 }
 
 // Rules are prefix matches: "/me" would also block /media (tool covers), so directories end in "/".
-const DISALLOW = ["/admin", "/api/", "/me/", "/login", "/submit", "/surprise", "/feedback"];
+const DISALLOW = ["/admin", "/api/", "/me/", "/login", "/submit", "/surprise", "/feedback", "/digest/"];
 
 /** Only the production host is indexable; previews and workers.dev stay out of search. */
 export function robotsTxt(production: boolean): string {

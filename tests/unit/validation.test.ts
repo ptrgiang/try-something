@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { factsSentence, GUIDE_LIMITS, guideLines, LIST_TITLE_MAX, parseList, parseSimilar, parseTags, parseToolEdit, parseToolUpdate, plainText, slugify, TEXT_LIMITS, validateSubmission } from "../../src/lib/validation";
+import { cleanEmail, cleanTagSlug, factsSentence, GUIDE_LIMITS, guideLines, LIST_TITLE_MAX, parseList, parseSimilar, parseTags, parseToolEdit, parseToolUpdate, plainText, slugify, TEXT_LIMITS, validateSubmission } from "../../src/lib/validation";
 
 const good = {
   origin: "found",
@@ -76,8 +76,17 @@ describe("validateSubmission", () => {
 });
 
 describe("helpers", () => {
-  it("parseTags dedupes and caps at 5", () => {
+  it("parseTags dedupes, caps at 5, hyphenates multi-word tags and folds singular/plural aliases", () => {
     expect(parseTags("a1,b2,c3,d4,e5,f6")).toHaveLength(5);
+    expect(parseTags("audio to midi, pdf")).toEqual(["audio-to-midi", "pdf"]);
+    expect(parseTags("#svg #generative")).toEqual(["svg", "generative"]);
+    expect(parseTags("image, images, converter, games")).toEqual(["images", "converters", "game"]);
+    expect(parseTags("image", { canonical: false })).toEqual(["image"]);
+    expect(cleanTagSlug(" Audio  To Midi! ")).toBe("audio-to-midi");
+  });
+  it("cleanEmail accepts normal addresses and rejects junk", () => {
+    expect(cleanEmail("  Reader@Example.COM ")).toBe("reader@example.com");
+    for (const bad of ["", "nope", "a@b", "a b@example.com", "<x>@example.com", 42]) expect(cleanEmail(bad)).toBeNull();
   });
   it("slugify", () => {
     expect(slugify("Ray.so — Code Images!")).toBe("ray-so-code-images");

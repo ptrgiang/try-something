@@ -1,0 +1,63 @@
+---
+import Icon from "./Icon.astro";
+
+interface Props {
+  compact?: boolean;
+}
+const { compact = false } = Astro.props;
+---
+<section class:list={["digest-band", { "digest-band-compact": compact }]} aria-labelledby="digest-title">
+  <div class="digest-copy">
+    <p class="eyebrow">Weekly picks</p>
+    <h2 id="digest-title">5 things worth trying, once a week</h2>
+    <p class="muted">Five hand-picked browser tools and toys you can try in 30 seconds. No account needed, no ads, unsubscribe in one click.</p>
+  </div>
+  <form class="digest-form" action="/api/digest" method="post" data-digest-form>
+    <div class="digest-row">
+      <label class="sr-only" for="digest-email">Email address</label>
+      <input id="digest-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required maxlength="254" />
+      <label class="sr-only" aria-hidden="true">Company<input type="text" name="company" tabindex="-1" autocomplete="off" /></label>
+      <button class="btn btn-dark" type="submit"><Icon name="mail" /><span>Subscribe</span></button>
+    </div>
+    <p class="digest-status" data-digest-status role="status" aria-live="polite" hidden></p>
+  </form>
+</section>
+<script>
+  document.querySelectorAll<HTMLFormElement>("[data-digest-form]").forEach((form) => {
+    const status = form.querySelector<HTMLElement>("[data-digest-status]");
+    const btn = form.querySelector<HTMLButtonElement>("button[type=submit]");
+    const input = form.querySelector<HTMLInputElement>('input[name="email"]');
+    const trap = form.querySelector<HTMLInputElement>('input[name="company"]');
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!input || !status) return;
+      const email = input.value.trim();
+      if (!email) return;
+      if (btn) btn.disabled = true;
+      status.hidden = false;
+      status.classList.remove("is-error", "is-ok");
+      status.textContent = "Subscribing…";
+      try {
+        const res = await fetch("/api/digest", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ email, company: trap?.value ?? "" }),
+        });
+        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; message?: string; error?: string };
+        if (res.ok && data.ok) {
+          status.textContent = data.message ?? "You're on the list!";
+          status.classList.add("is-ok");
+          input.value = "";
+        } else {
+          status.textContent = data.error ?? "Couldn't subscribe right now. Try again.";
+          status.classList.add("is-error");
+        }
+      } catch {
+        status.textContent = "Couldn't subscribe right now. Try again.";
+        status.classList.add("is-error");
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+  });
+</script>

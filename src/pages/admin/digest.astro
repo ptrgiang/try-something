@@ -1,0 +1,143 @@
+---
+import { env } from "cloudflare:workers";
+import Base from "../../layouts/Base.astro";
+import AdminNav from "../../components/AdminNav.astro";
+import { activeDigestSubscribers, digestStats, listTools, recordDigestIssue, toolsBySlugs } from "../../lib/db";
+import { weeklyDigestEmail } from "../../lib/email";
+import { SITE } from "../../lib/seo";
+import { plainText } from "../../lib/validation";
+
+const user = Astro.locals.user;
+if (!user) return Astro.redirect("/login?next=/admin/digest");
+if (user.role !== "admin") return Astro.rewrite("/403");
+
+const latest = await listTools(env.DB, { sort: "new", limit: 5 });
+let subject = "5 things worth trying this week";
+let intro = "Five hand-picked browser tools and web toys you can try in 30 seconds, no account needed.";
+let slugsText = latest.map((t) => t.slug).join("\n");
+let error = "";
+let notice = "";
+let previewText = "";
+
+if (Astro.request.method === "POST") {
+  const form = await Astro.request.formData();
+  const action = String(form.get("action") ?? "preview");
+  subject = plainText(form.get("subject"), 120);
+  intro = plainText(form.get("intro"), 400);
+  slugsText = String(form.get("slugs") ?? "").trim();
+  const slugs = slugsText
+    .split(/[\s,]+/)
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+    .slice(0, 10);
+  const picked = await toolsBySlugs(env.DB, slugs);
+  if (subject.length < 5) error = "Add a subject (5+ characters).";
+  else if (intro.length < 10) error = "Add a short intro (10+ characters).";
+  else if (!picked.length) error = "Add at least one published tool slug.";
+  else {
+    const digestTools = picked.map((t) => ({ name: t.name, slug: t.slug, tagline: t.tagline, tryThis: t.try_this }));
+    const sample = weeklyDigestEmail({ subject, intro, tools: digestTools, unsubscribeUrl: `${SITE}/digest/unsubscribe?token=example` });
+    previewText = sample.text;
+    if (action === "test") {
+      if (!env.EMAIL || !env.EMAIL_FROM) {
+        error = "Email service is not configured in this environment.";
+      } else {
+        await env.EMAIL.send({ from: { name: "Try Something", email: env.EMAIL_FROM }, to: user.email, ...sample });
+        notice = `Sent a test copy to ${user.email}.`;
+      }
+    } else if (action === "send") {
+      if (form.get("confirmSend") !== "on") {
+        error = "Tick the confirmation box before sending to all subscribers.";
+      } else if (!env.EMAIL || !env.EMAIL_FROM) {
+        error = "Email service is not configured in this environment.";
+      } else {
+        const subs = await activeDigestSubscribers(env.DB);
+        if (!subs.length) {
+          error = "No active subscribers yet.";
+        } else {
+          let sent = 0;
+          for (const sub of subs) {
+            const unsub = `${SITE}/digest/unsubscribe?token=${encodeURIComponent(sub.token)}`;
+            const msg = weeklyDigestEmail({ subject, intro, tools: digestTools, unsubscribeUrl: unsub });
+            try {
+              await env.EMAIL.send({
+                from: { name: "Try Something", email: env.EMAIL_FROM },
+                to: sub.email,
+                headers: { "List-Unsubscribe": `<${unsub}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" },
+                ...msg,
+              });
+              sent++;
+            } catch (err) {
+              console.error("digest send failed", err);
+            }
+          }
+          await recordDigestIssue(env.DB, { subject, intro, slugs: picked.map((t) => t.slug), sentCount: sent, actorId: user.id });
+          notice = `Sent to ${sent} of ${subs.length} active subscribers.`;
+        }
+      }
+    }
+  }
+}
+
+const stats = await digestStats(env.DB);
+---
+<Base title="Weekly digest" noindex>
+  <div class="page app-page review">
+    <p class="eyebrow">Moderation</p>
+    <h1 class="page-title">Weekly digest</h1>
+    <AdminNav current="digest" />
+    <div class="stat-tiles">
+      <div class="stat-tile"><span class="stat-label">Active subscribers</span><strong class="stat-value">{stats.active}</strong></div>
+      <div class="stat-tile"><span class="stat-label">Unsubscribed</span><strong class="stat-value">{stats.unsubscribed}</strong></div>
+      <div class="stat-tile"><span class="stat-label">Issues sent</span><strong class="stat-value">{stats.issues.length}</strong></div>
+    </div>
+    {notice && <p class="notice notice-success" role="status">{notice}</p>}
+    {error && <p class="form-error" role="alert">{error}</p>}
+
+    <div class="review-grid">
+      <section class="panel">
+        <h2 class="section-title">Compose issue</h2>
+        <form method="post" class="form">
+          <div class="field">
+            <label for="subject">Subject</label>
+            <input id="subject" name="subject" type="text" maxlength="120" value={subject} required />
+          </div>
+          <div class="field">
+            <label for="intro">Intro</label>
+            <textarea id="intro" name="intro" rows="3" maxlength="400" required>{intro}</textarea>
+          </div>
+          <div class="field">
+            <label for="slugs">Tool slugs (one per line, up to 10)</label>
+            <textarea id="slugs" name="slugs" rows="6" required>{slugsText}</textarea>
+            <p class="hint">Pre-filled with the five newest published tools. Replace with any published slugs.</p>
+          </div>
+          <label class="check"><input type="checkbox" name="confirmSend" /> Confirm sending to all {stats.active} active subscribers</label>
+          <div class="decision-buttons">
+            <button class="btn" type="submit" name="action" value="preview">Preview</button>
+            <button class="btn" type="submit" name="action" value="test">Send test to me</button>
+            <button class="btn btn-dark" type="submit" name="action" value="send">Send to subscribers</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <h2 class="section-title">Preview &amp; history</h2>
+        {previewText ? (
+          <pre class="digest-preview">{previewText}</pre>
+        ) : (
+          <p class="muted">Click Preview to see the plain-text body before sending.</p>
+        )}
+        <h3 class="section-title">Past issues</h3>
+        {stats.issues.length ? (
+          <ol class="timeline">
+            {stats.issues.map((i) => (
+              <li><strong>{i.subject}</strong> · {i.sent_count} sent · <time datetime={i.sent_at}>{i.sent_at.slice(0, 10)}</time></li>
+            ))}
+          </ol>
+        ) : (
+          <p class="muted">No issues sent yet.</p>
+        )}
+      </section>
+    </div>
+  </div>
+</Base>

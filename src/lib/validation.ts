@@ -57,13 +57,53 @@ function limitedText(value: unknown, field: keyof typeof TEXT_LIMITS, errors: Re
   return text;
 }
 
-export function parseTags(value: unknown): string[] {
+/** Singular/plural duplicates folded into one canonical tag so search pages don't split or cannibalize each other. */
+export const TAG_ALIASES: Record<string, string> = {
+  image: "images",
+  converter: "converters",
+  games: "game",
+  toys: "toy",
+  calculators: "calculator",
+  photos: "photo",
+  videos: "video",
+  sounds: "sound",
+  drawings: "drawing",
+  printables: "printable",
+};
+
+export const canonicalTag = (tag: string): string => TAG_ALIASES[tag] ?? tag;
+
+/** Cleans a single tag slug without applying alias folding (used by admin merge tools). */
+export function cleanTagSlug(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "-")
+    .replace(/[^a-z0-9-]/g, "")
+    .replace(/-{2,}/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 24);
+}
+
+export function parseTags(value: unknown, opts: { canonical?: boolean } = {}): string[] {
+  const { canonical = true } = opts;
   const raw = Array.isArray(value) ? value.join(",") : typeof value === "string" ? value : "";
+  // Split on commas, hashtags or newlines so multi-word tags like "audio to midi" stay hyphenated instead of creating a stray "to" tag.
   const tags = raw
-    .split(/[,\s#]+/)
-    .map((t) => t.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 24))
-    .filter((t) => t.length >= 2);
+    .split(/[,#\r\n]+/)
+    .map((t) => cleanTagSlug(t))
+    .filter((t) => t.length >= 2)
+    .map((t) => (canonical ? canonicalTag(t) : t));
   return [...new Set(tags)].slice(0, 5);
+}
+
+/** Validates an email address for opt-in subscriptions (never accepts control chars or spaces). */
+export function cleanEmail(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const email = value.trim().toLowerCase();
+  if (email.length < 5 || email.length > 254) return null;
+  return /^[^\s@<>",;:\\]+@[^\s@<>",;:\\]+\.[^\s@<>",;:\\]{2,}$/.test(email) ? email : null;
 }
 
 export function validateSubmission(
@@ -300,7 +340,7 @@ export interface ToolEditInput extends ToolFacts, ToolGuide {
 /** Hosts that serve a project's public source code; a "source" link must point at one. */
 const SOURCE_HOSTS = ["github.com", "gitlab.com", "codeberg.org", "bitbucket.org", "sr.ht", "git.sr.ht"];
 
-function parseFacts(data: Record<string, unknown>, errors: Record<string, string>): ToolFacts {
+export function parseFacts(data: Record<string, unknown>, errors: Record<string, string>): ToolFacts {
   const price = TOOL_PRICES.find((p) => p.id === data.price)?.id ?? "";
   const account = TOOL_ACCOUNTS.find((a) => a.id === data.account)?.id ?? "";
   let sourceUrl = plainText(data.sourceUrl, 300);

@@ -12,6 +12,7 @@ import ToolCover from "../components/ToolCover.astro";
 import PersonCard from "../components/PersonCard.astro";
 import ListCard from "../components/ListCard.astro";
 import InviteCard from "../components/InviteCard.astro";
+import DigestSignup from "../components/DigestSignup.astro";
 import { categoryCounts, communityShowcase, featuredTools, homePicks, listCollections, listTools, parsePeriod, parseSort, popularTags, topToday, TOP_TODAY_MIN_TOOLS } from "../lib/db";
 import { toolImageSrc } from "../lib/tool-image";
 import { displayHost, outboundUrl } from "../lib/url";
@@ -198,6 +199,8 @@ const browse = CATEGORIES.filter((c) => counts[c.id]);
       </ul>
     </section>
   )}
+
+  <DigestSignup />
 
   {browse.length > 1 && (
     <section class="browse" aria-labelledby="browse-title">
