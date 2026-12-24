@@ -4,6 +4,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-24
+
+Editor guides, weekly digest, maker emails and SEO hygiene
+
 ### Added
 
 - Tool pages can carry a short editor's guide: how to use the tool, what is good to know first, and similar tools with how each one differs. Admins write it in `/admin/tools`; empty sections stay off the page (migration 0025).
