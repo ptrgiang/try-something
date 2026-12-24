@@ -20,11 +20,15 @@ describe("signInCodeEmail", () => {
 });
 
 describe("toolPublishedEmail", () => {
-  it("gives makers verify and badge links and escapes tool names", () => {
+  it("gives makers verify and badge links, embeds the share card, avoids em dashes and escapes tool names", () => {
     const m = toolPublishedEmail({ name: "Sketch <Pro>", slug: "sketch-pro", made: true });
     expect(m.subject).toBe("Sketch <Pro> is live on Try Something");
     expect(m.html).not.toMatch(/<style|<link|<script/i);
+    expect(m.html).not.toContain("—");
+    expect(m.html).not.toContain("&mdash;");
+    expect(m.text).not.toContain("—");
     expect(m.html).toContain("Sketch &lt;Pro&gt;");
+    expect(m.html).toContain("https://trysometh.ing/og/tool/sketch-pro.png");
     expect(m.html).toContain("https://trysometh.ing/tools/sketch-pro");
     expect(m.html).toContain("https://trysometh.ing/me/share/sketch-pro");
     expect(m.html).toContain("https://trysometh.ing/me/verify/sketch-pro");

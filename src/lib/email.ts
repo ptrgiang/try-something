@@ -2,7 +2,19 @@
 // is table-based with inline styles only, and every message also carries a plain-text part.
 
 const SITE = "https://trysometh.ing";
-const C = { coral: "#ff6a45", ink: "#17141f", ink2: "#4a4553", muted: "#7a7482", cream: "#f4f1ec", paper: "#ffffff", line: "#e7e2da" };
+const C = {
+  coral: "#ff6a45",
+  coralText: "#f45f3a",
+  lavenderSoft: "#f3eeff",
+  butterSoft: "#fff9d9",
+  ink: "#17141f",
+  ink2: "#474152",
+  muted: "#7a7384",
+  cream: "#f4f0e8",
+  paper: "#fffdf9",
+  line: "#e6dfd5",
+};
+const SERIF = "Georgia,'Times New Roman',serif";
 const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
 const escapeHtml = (s: string) =>
@@ -64,36 +76,75 @@ export function signInCodeEmail(otp: string): EmailBody {
   };
 }
 
-/** Sent once when an editor publishes a user's submission, giving makers their listing, badge and verify links. */
+/** Sent once when an editor publishes a user's submission, embedding its share card and maker links. */
 export function toolPublishedEmail(opts: { name: string; slug: string; made: boolean }): EmailBody {
   const slug = encodeURIComponent(opts.slug);
   const listingUrl = `${SITE}/tools/${slug}`;
+  const ogImg = `${SITE}/og/tool/${slug}.png`;
   const shareUrl = `${SITE}/me/share/${slug}`;
   const verifyUrl = `${SITE}/me/verify/${slug}`;
-  const makerBlock = opts.made
-    ? `<p style="margin:18px 0 12px;font-size:15px;line-height:1.55;color:${C.ink2};">Since you made it, you can also:</p>
-<ul style="margin:0 0 22px;padding-left:20px;font-size:15px;line-height:1.65;color:${C.ink2};">
-<li><a href="${escapeHtml(verifyUrl)}" style="color:${C.ink};font-weight:600;">Verify you made ${escapeHtml(opts.name)}</a> to get a Verified maker mark and post product updates.</li>
-<li><a href="${escapeHtml(shareUrl)}" style="color:${C.ink};font-weight:600;">Grab a “Listed on Try Something” badge</a> for your site or README (plain SVG, no tracking).</li>
-</ul>`
-    : `<p style="margin:18px 0 22px;font-size:15px;line-height:1.55;color:${C.ink2};">Thanks for sharing a good find. Feel free to pass the listing link along so others can try it too.</p>`;
-  const bodyHtml = `<p style="margin:0 0 20px;font-size:16px;line-height:1.55;color:${C.ink2};">An editor tried <strong>${escapeHtml(opts.name)}</strong> and published it on Try Something.</p>
-<p style="margin:0 0 8px;">${button(listingUrl, "See the listing", true)}${opts.made ? ` &nbsp; ${button(shareUrl, "Get a badge", false)}` : ""}</p>
-${makerBlock}
-<p style="margin:0;font-size:14px;line-height:1.55;color:${C.muted};">You can follow its views and “Try it” clicks anytime under <a href="${SITE}/me/submissions" style="color:${C.ink2};">My submissions</a>.</p>`;
+  const lead = `An editor tried ${opts.name} and published it on Try Something. Here is your share card and listing:`;
+  const actionsRow = opts.made
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+<td valign="middle" style="padding-right:8px;">
+<a href="${escapeHtml(listingUrl)}" style="display:inline-block;padding:11px 18px;border-radius:12px;background:${C.ink};color:#ffffff;font-family:${FONT};font-size:14px;font-weight:700;text-decoration:none;margin-right:8px;">See listing &rarr;</a>
+<a href="${escapeHtml(shareUrl)}" style="display:inline-block;padding:10px 15px;border-radius:12px;background:${C.lavenderSoft};color:${C.ink};font-family:${FONT};font-size:14px;font-weight:700;text-decoration:none;">Get a badge</a>
+</td>
+<td align="right" valign="middle" style="white-space:nowrap;">
+<a href="${escapeHtml(verifyUrl)}" style="font-family:${FONT};font-size:13.5px;font-weight:700;color:${C.ink};text-decoration:none;border-bottom:2px solid ${C.coral};padding-bottom:2px;">Verify maker</a>
+</td>
+</tr></table>`
+    : `<a href="${escapeHtml(listingUrl)}" style="display:inline-block;padding:11px 18px;border-radius:12px;background:${C.ink};color:#ffffff;font-family:${FONT};font-size:14px;font-weight:700;text-decoration:none;">See listing &rarr;</a>`;
+  const noteBlock = opts.made
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${C.butterSoft};border-radius:14px;margin:4px 0 22px;">
+<tr><td style="padding:14px 16px;font-family:${FONT};font-size:13.5px;line-height:1.55;color:${C.ink2};">
+<strong style="color:${C.ink};">Why verify?</strong> You get a Verified maker mark, a plain SVG badge for your site, product updates that resurface for 14 days, and live stats in <a href="${SITE}/me/submissions" style="color:${C.ink};font-weight:700;text-decoration:none;border-bottom:2px solid ${C.coral};">My submissions</a>.
+</td></tr>
+</table>`
+    : `<p style="margin:0 0 22px;font-family:${FONT};font-size:14px;line-height:1.6;color:${C.ink2};">Thanks for sharing a good find. Feel free to pass the listing along so others can try it too.</p>`;
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light only">
+<title>${escapeHtml(opts.name)} is live on Try Something</title>
+</head>
+<body style="margin:0;padding:0;background:${C.cream};">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(lead)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${C.cream};">
+<tr><td align="center" style="padding:32px 14px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:540px;background:${C.paper};border:1px solid ${C.line};border-radius:24px;">
+<tr><td style="padding:32px 34px 30px;">
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;"><tr>
+<td valign="middle" style="padding-right:9px;"><a href="${SITE}" style="text-decoration:none;"><img src="${SITE}/apple-touch-icon.png" alt="" width="24" height="24" style="display:block;width:24px;height:24px;border-radius:6px;border:0;" /></a></td>
+<td valign="middle" style="font-family:${FONT};font-size:18px;font-weight:800;letter-spacing:-0.025em;color:${C.ink};"><a href="${SITE}" style="color:${C.ink};text-decoration:none;">trysometh<span style="color:${C.coral};">.ing</span></a></td>
+</tr></table>
+<h1 style="margin:0 0 12px;font-family:${SERIF};font-size:32px;line-height:1.12;font-weight:700;letter-spacing:-0.03em;color:${C.ink};">${escapeHtml(opts.name)} is <span style="color:${C.coralText};font-style:italic;">live.</span></h1>
+<p style="margin:0 0 22px;font-family:${FONT};font-size:15px;line-height:1.6;color:${C.ink2};">${escapeHtml(lead)}</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 22px;">
+<tr><td>
+<a href="${escapeHtml(listingUrl)}" style="display:block;text-decoration:none;border-radius:16px;overflow:hidden;border:1px solid ${C.line};">
+<img src="${escapeHtml(ogImg)}" alt="${escapeHtml(opts.name)} on Try Something" width="468" style="display:block;width:100%;height:auto;border:0;" />
+</a>
+</td></tr>
+<tr><td style="padding:14px 2px 0;">${actionsRow}</td></tr>
+</table>
+${noteBlock}
+<p style="margin:0;font-family:${FONT};font-size:13.5px;line-height:1.6;color:${C.muted};">Try Something &nbsp;&middot;&nbsp; Reply anytime if you'd like any edits.</p>
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>`;
   const text = opts.made
-    ? `${opts.name} is live on Try Something!\n\nListing: ${listingUrl}\nGet a badge for your site or README: ${shareUrl}\nVerify you made it: ${verifyUrl}\nSee your numbers: ${SITE}/me/submissions\n\n— Try Something (${SITE})`
-    : `${opts.name} is live on Try Something!\n\nThanks for sharing a good find.\nListing: ${listingUrl}\n\n— Try Something (${SITE})`;
+    ? `${opts.name} is live on Try Something!\n\nListing: ${listingUrl}\nGet a badge for your site or README: ${shareUrl}\nVerify you made it: ${verifyUrl}\nSee your numbers: ${SITE}/me/submissions\n\nTry Something (${SITE})`
+    : `${opts.name} is live on Try Something!\n\nThanks for sharing a good find.\nListing: ${listingUrl}\n\nTry Something (${SITE})`;
   return {
     subject: `${opts.name} is live on Try Something`,
     text,
-    html: emailLayout({
-      title: `${opts.name} is live`,
-      preheader: `${opts.name} was reviewed and published on Try Something.`,
-      eyebrow: "Published",
-      heading: `${opts.name} is live`,
-      bodyHtml,
-    }),
+    html,
   };
 }
 
