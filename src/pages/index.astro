@@ -63,6 +63,17 @@ const tools = await listTools(env.DB, {
 });
 // Newest first. Crawlers were slow to reach collections linked only from /collections, so home names them too.
 const HOME_COLLECTIONS = 18;
+const INTENT_SHORTCUTS: { slug: string; label: string }[] = [
+  { slug: "quick-browser-games-and-toys", label: "Quick games & toys" },
+  { slug: "websites-like-neal-fun", label: "Like Neal.fun" },
+  { slug: "free-pdf-tools-no-signup", label: "Free PDF tools" },
+  { slug: "free-online-image-tools", label: "Image & photo" },
+  { slug: "free-browser-audio-music-tools", label: "Audio & music" },
+  { slug: "privacy-first-browser-tools", label: "Privacy-first" },
+  { slug: "interactive-explainers-and-playgrounds", label: "Interactive explainers" },
+];
+const liveCollectionSlugs = new Set(collections.filter((c) => c.tool_count > 0).map((c) => c.slug));
+const shortcuts = INTENT_SHORTCUTS.filter((s) => liveCollectionSlugs.has(s.slug));
 const browse = CATEGORIES.filter((c) => counts[c.id]);
 ---
 <Base nav="explore" path="/" headerSearch={false} noindex={filtered}>
@@ -93,6 +104,12 @@ const browse = CATEGORIES.filter((c) => counts[c.id]);
       <nav class="popular-tags" aria-label="Popular tags">
         <span>Popular:</span>
         {tags.map((t) => <a href={`/tags/${t}`}>{t}</a>)}
+      </nav>
+    )}
+    {shortcuts.length > 0 && (
+      <nav class="popular-tags intent-shortcuts" aria-label="Jump into a collection">
+        <span>Jump into:</span>
+        {shortcuts.map((s) => <a class="intent-chip" href={`/collections/${s.slug}`}>{s.label}</a>)}
       </nav>
     )}
   </section>

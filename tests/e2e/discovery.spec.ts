@@ -28,6 +28,7 @@ test("Popular has a timeframe and the tool page suggests similar tools", async (
   await expect(timeframe.locator("[aria-current=true]")).toHaveText("All time");
   await timeframe.getByRole("link", { name: "Past month" }).click();
   await expect(page).toHaveURL(/sort=popular&period=month/);
+  await page.waitForLoadState("load");
   await expect(menu.locator("summary")).toHaveText("Sort: Popular · Past month");
   await menu.locator("summary").click();
   await page.keyboard.press("Escape");

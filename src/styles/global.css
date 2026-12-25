@@ -755,6 +755,16 @@ textarea {
   background: var(--paper);
   border-color: var(--ink);
 }
+.intent-shortcuts a.intent-chip {
+  background: var(--paper);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+.intent-shortcuts a.intent-chip:hover {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
 .header-spacer {
   flex: 1;
 }

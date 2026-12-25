@@ -96,8 +96,11 @@ test("Surprise me skips tools already shown this visit", async ({ page }) => {
   await page.goto("/tools/kleki");
   const seen = new Set(["kleki"]);
   for (let n = 0; n < 8; n++) {
+    const prev = page.url();
     await page.getByRole("link", { name: "Another one" }).first().click();
+    await expect(page).not.toHaveURL(prev);
     await expect(page).toHaveURL(/\/tools\/[^/]+$/);
+    await page.waitForLoadState("load");
     const slug = new URL(page.url()).pathname.split("/").pop()!;
     expect(seen.has(slug)).toBe(false);
     seen.add(slug);
