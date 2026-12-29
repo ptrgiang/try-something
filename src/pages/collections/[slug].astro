@@ -1,6 +1,7 @@
 ---
 import { env } from "cloudflare:workers";
 import Base from "../../layouts/Base.astro";
+import DigestSignup from "../../components/DigestSignup.astro";
 import ToolCard from "../../components/ToolCard.astro";
 import { getCollection, listCollections } from "../../lib/db";
 import { collectionLd, countedTitle, crumbsLd } from "../../lib/seo";
@@ -34,6 +35,7 @@ const jsonLd = [
   <div class="grid" data-surface={`collection:${collection.slug}`}>
     {collection.tools.map((tool, i) => <ToolCard tool={tool} headingLevel="h2" index={i} note={collection.notes.get(tool.id)} />)}
   </div>
+  <DigestSignup />
   {others.length > 0 && (
     <nav class="related-tags collection-more" aria-label="More collections">
       <p>More collections</p>

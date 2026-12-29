@@ -618,6 +618,15 @@ textarea {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.slide p.slide-try {
+  margin-top: 4px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+.slide p.slide-try strong {
+  color: var(--ink);
+  font-weight: 700;
+}
 .team-tag {
   display: inline-flex;
   align-items: center;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { signInCodeEmail, toolPublishedEmail, weeklyDigestEmail } from "../../src/lib/email";
+import { collectionFeaturedEmail, signInCodeEmail, toolPublishedEmail, weeklyDigestEmail } from "../../src/lib/email";
 
 describe("signInCodeEmail", () => {
   it("puts the code in the subject, text and html", () => {
@@ -32,7 +32,9 @@ describe("toolPublishedEmail", () => {
     expect(m.html).toContain("https://trysometh.ing/tools/sketch-pro");
     expect(m.html).toContain("https://trysometh.ing/me/share/sketch-pro");
     expect(m.html).toContain("https://trysometh.ing/me/verify/sketch-pro");
+    expect(m.html).toContain("https://trysometh.ing/badge/sketch-pro.svg?style=pill&amp;amp;theme=light");
     expect(m.text).toContain("https://trysometh.ing/me/share/sketch-pro");
+    expect(m.text).toContain("https://trysometh.ing/badge/sketch-pro.svg?style=pill&amp;theme=light");
   });
 
   it("omits maker-only links for found submissions", () => {
@@ -40,6 +42,44 @@ describe("toolPublishedEmail", () => {
     expect(m.html).toContain("https://trysometh.ing/tools/haikei");
     expect(m.html).not.toContain("/me/share/");
     expect(m.html).not.toContain("/me/verify/");
+    expect(m.html).not.toContain("/badge/");
+  });
+});
+
+describe("collectionFeaturedEmail", () => {
+  it("embeds the collection OG card, editor note and maker badge link without em dashes", () => {
+    const m = collectionFeaturedEmail({
+      collectionTitle: "The Quiet Week Before 2027",
+      collectionSlug: "the-quiet-week-before-2027",
+      collectionDescription: "Five small things for a quiet week.",
+      toolName: "Pencil <Bloom>",
+      toolSlug: "pencil-bloom",
+      note: "Draw a few slow circles.",
+      made: true,
+    });
+    expect(m.subject).toBe('Pencil <Bloom> is featured in "The Quiet Week Before 2027" on Try Something');
+    expect(m.html).not.toMatch(/<style|<link|<script/i);
+    expect(m.html).not.toContain("—");
+    expect(m.text).not.toContain("—");
+    expect(m.html).toContain("Pencil &lt;Bloom&gt;");
+    expect(m.html).toContain("https://trysometh.ing/og/collection/the-quiet-week-before-2027.png");
+    expect(m.html).toContain("https://trysometh.ing/collections/the-quiet-week-before-2027");
+    expect(m.html).toContain("https://trysometh.ing/me/share/pencil-bloom");
+    expect(m.html).toContain("Draw a few slow circles.");
+    expect(m.text).toContain("https://trysometh.ing/collections/the-quiet-week-before-2027");
+  });
+
+  it("omits badge link for non-maker submitters", () => {
+    const m = collectionFeaturedEmail({
+      collectionTitle: "Quiet Picks",
+      collectionSlug: "quiet-picks",
+      collectionDescription: "Nice tools.",
+      toolName: "Kleki",
+      toolSlug: "kleki",
+      made: false,
+    });
+    expect(m.html).not.toContain("/me/share/");
+    expect(m.text).not.toContain("/me/share/");
   });
 });
 

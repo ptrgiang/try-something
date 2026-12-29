@@ -25,6 +25,7 @@ test("linked providers are listed and can be removed, but never the last one", a
   await page.context().addCookies([{ ...ida.cookie, httpOnly: true, sameSite: "Lax" }]);
   await page.goto("/me/settings");
   await page.getByRole("link", { name: "Sign-in methods" }).click();
+  await page.waitForLoadState("load");
   await expect(page.getByRole("heading", { name: "Sign-in methods", level: 2 })).toBeVisible();
 
   const github = page.locator('[data-method="github"]');

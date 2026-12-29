@@ -66,11 +66,14 @@ const HOME_COLLECTIONS = 18;
 const INTENT_SHORTCUTS: { slug: string; label: string }[] = [
   { slug: "quick-browser-games-and-toys", label: "Quick games & toys" },
   { slug: "websites-like-neal-fun", label: "Like Neal.fun" },
+  { slug: "relaxing-websites", label: "Relaxing breaks" },
+  { slug: "free-drawing-websites", label: "Drawing" },
   { slug: "free-pdf-tools-no-signup", label: "Free PDF tools" },
   { slug: "free-online-image-tools", label: "Image & photo" },
   { slug: "free-browser-audio-music-tools", label: "Audio & music" },
   { slug: "privacy-first-browser-tools", label: "Privacy-first" },
   { slug: "interactive-explainers-and-playgrounds", label: "Interactive explainers" },
+  { slug: "useful-websites-for-developers", label: "Dev tools" },
 ];
 const liveCollectionSlugs = new Set(collections.filter((c) => c.tool_count > 0).map((c) => c.slug));
 const shortcuts = INTENT_SHORTCUTS.filter((s) => liveCollectionSlugs.has(s.slug));
@@ -88,6 +91,7 @@ const browse = CATEGORIES.filter((c) => counts[c.id]);
       <div class="hero-ctas">
         <a class="btn btn-dark btn-lg" href="/explore">Explore tools <Icon name="arrow" /></a>
         <a class="btn btn-ghost btn-lg" href="/discover"><Icon name="compass" />Discover by mood</a>
+        <a class="btn btn-ghost btn-lg" href="/surprise"><Icon name="shuffle" />Surprise me</a>
       </div>
     </div>
     <FeaturedSlideshow tools={hero} />
@@ -140,6 +144,8 @@ const browse = CATEGORIES.filter((c) => counts[c.id]);
       </ol>
     </section>
   )}
+
+  <DigestSignup />
 
   {today.length >= TOP_TODAY_MIN_TOOLS && (
     <section class="top-today" aria-labelledby="top-today" data-surface="top">
@@ -216,8 +222,6 @@ const browse = CATEGORIES.filter((c) => counts[c.id]);
       </ul>
     </section>
   )}
-
-  <DigestSignup />
 
   {browse.length > 1 && (
     <section class="browse" aria-labelledby="browse-title">

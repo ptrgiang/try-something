@@ -1087,8 +1087,9 @@ export async function collectionsForTool(db: D1Database, toolId: string): Promis
 }
 
 /**
- * Home page picks: the newest published collection with at least three live tools besides `skip` (the
- * hero's). Editors refresh the section by publishing a collection, so it is always a real, dated choice.
+ * Home page picks: the pinned collection (or newest published if none pinned) with at least three
+ * live tools besides `skip` (the hero's). Pinning keeps the weekly pick in place when evergreen
+ * SEO collections are published alongside it.
  */
 export async function homePicks(db: D1Database, skip: string[] = []) {
   const notIn = skip.length ? `AND t.id NOT IN (${skip.map(() => "?").join(", ")})` : "";
@@ -1096,7 +1097,7 @@ export async function homePicks(db: D1Database, skip: string[] = []) {
     .prepare(
       `SELECT c.slug FROM collection c WHERE c.status = 'published'
          AND (SELECT COUNT(*) FROM collection_tool ct JOIN tool t ON t.id = ct.tool_id AND t.status = 'published' ${notIn} WHERE ct.collection_id = c.id) >= 3
-       ORDER BY c.published_at DESC LIMIT 1`,
+       ORDER BY c.home_pick DESC, c.published_at DESC LIMIT 1`,
     )
     .bind(...skip)
     .first<{ slug: string }>();
@@ -1689,6 +1690,7 @@ export interface CollectionRow {
   description: string;
   intro: string;
   status: "draft" | "published";
+  home_pick: number;
   published_at: string | null;
   updated_at: string;
   tool_count?: number;
@@ -1723,33 +1725,82 @@ function collectionAudit(db: D1Database, collectionId: string, actorId: string, 
 export async function saveCollection(
   db: D1Database,
   actorId: string,
-  input: { id?: string; slug: string; title: string; description: string; intro?: string; status: "draft" | "published" },
+  input: { id?: string; slug: string; title: string; description: string; intro?: string; status: "draft" | "published"; homePick?: boolean },
 ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const intro = input.intro ?? "";
+  const pin = input.status === "published" && Boolean(input.homePick);
   const clash = await db.prepare(`SELECT 1 FROM collection WHERE slug = ? AND id != ?`).bind(input.slug, input.id ?? "").first();
   if (clash) return { ok: false, error: "Another collection already uses that URL." };
   const now = nowIso();
   if (!input.id) {
     const id = newId();
-    await db.batch([
+    const stmts = [
+      ...(pin ? [db.prepare(`UPDATE collection SET home_pick = 0 WHERE home_pick = 1`)] : []),
       db
-        .prepare(`INSERT INTO collection (id, slug, title, description, intro, status, published_at, updated_at) VALUES (?,?,?,?,?,?,?,?)`)
-        .bind(id, input.slug, input.title, input.description, intro, input.status, input.status === "published" ? now : null, now),
+        .prepare(`INSERT INTO collection (id, slug, title, description, intro, status, home_pick, published_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)`)
+        .bind(id, input.slug, input.title, input.description, intro, input.status, pin ? 1 : 0, input.status === "published" ? now : null, now),
       collectionAudit(db, id, actorId, "collection_create", input.title),
-    ]);
+    ];
+    await db.batch(stmts);
     return { ok: true, id };
   }
-  const [res] = await db.batch([
+  const stmts = [
+    ...(pin ? [db.prepare(`UPDATE collection SET home_pick = 0 WHERE home_pick = 1 AND id != ?`).bind(input.id)] : []),
     db
       .prepare(
-        `UPDATE collection SET slug = ?, title = ?, description = ?, intro = ?, status = ?, updated_at = ?,
+        `UPDATE collection SET slug = ?, title = ?, description = ?, intro = ?, status = ?, home_pick = ?, updated_at = ?,
            published_at = CASE WHEN ? = 'published' THEN COALESCE(published_at, ?) ELSE published_at END
          WHERE id = ?`,
       )
-      .bind(input.slug, input.title, input.description, intro, input.status, now, input.status, now, input.id),
-    collectionAudit(db, input.id, actorId, "collection_edit", `${input.status}: ${input.title}`),
-  ]);
+      .bind(input.slug, input.title, input.description, intro, input.status, pin ? 1 : 0, now, input.status, now, input.id),
+    collectionAudit(db, input.id, actorId, "collection_edit", `${input.status}${pin ? " (home pick)" : ""}: ${input.title}`),
+  ];
+  const results = await db.batch(stmts);
+  const res = results[pin ? 1 : 0];
   return res.meta.changes ? { ok: true, id: input.id } : { ok: false, error: "Collection not found." };
+}
+
+export interface CollectionMakerRecipient {
+  email: string;
+  toolName: string;
+  toolSlug: string;
+  note: string | null;
+  made: boolean;
+}
+
+/** Tool submitters in a published collection who have an account email, for a one-off "you're featured" notice. */
+export async function collectionFeaturedMakers(db: D1Database, collectionId: string): Promise<CollectionMakerRecipient[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT u.email, t.name AS tool_name, t.slug AS tool_slug, t.credit_type, ct.note
+       FROM collection_tool ct
+       JOIN tool t ON t.id = ct.tool_id
+       JOIN "user" u ON u.id = t.submitted_by
+       WHERE ct.collection_id = ? AND t.status = 'published' AND u.email IS NOT NULL AND u.email != ''
+       ORDER BY ct.position ASC`,
+    )
+    .bind(collectionId)
+    .all<{ email: string; tool_name: string; tool_slug: string; credit_type: string | null; note: string | null }>();
+  const seen = new Set<string>();
+  const out: CollectionMakerRecipient[] = [];
+  for (const r of results) {
+    const key = r.email.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ email: r.email, toolName: r.tool_name, toolSlug: r.tool_slug, note: r.note, made: r.credit_type === "made" });
+  }
+  return out;
+}
+
+export async function collectionLastNotified(db: D1Database, collectionId: string): Promise<{ created_at: string; reason: string | null } | null> {
+  return db
+    .prepare(`SELECT created_at, reason FROM moderation_event WHERE collection_id = ? AND action = 'collection_notify' ORDER BY created_at DESC LIMIT 1`)
+    .bind(collectionId)
+    .first<{ created_at: string; reason: string | null }>();
+}
+
+export async function recordCollectionNotify(db: D1Database, collectionId: string, actorId: string, summary: string): Promise<void> {
+  await collectionAudit(db, collectionId, actorId, "collection_notify", summary).run();
 }
 
 export async function addToCollection(db: D1Database, actorId: string, collectionId: string, toolSlug: string, note: string | null): Promise<string | null> {

@@ -7,12 +7,16 @@ import {
   addToCollection,
   COLLECTION_INTRO_MAX,
   COLLECTION_NOTE_MAX,
+  collectionFeaturedMakers,
+  collectionLastNotified,
   getCollectionForEdit,
   moveInCollection,
+  recordCollectionNotify,
   removeFromCollection,
   saveCollection,
   setCollectionNote,
 } from "../../../lib/db";
+import { collectionFeaturedEmail } from "../../../lib/email";
 import { isModerator } from "../../../lib/moderation";
 import { plainText, slugify } from "../../../lib/validation";
 
@@ -22,6 +26,7 @@ if (!user) return Astro.redirect(`/login?next=/admin/collections/${id}`);
 if (!isModerator(user.role)) return Astro.rewrite("/403");
 
 let error = "";
+let notice = "";
 if (Astro.request.method === "POST") {
   const form = await Astro.request.formData();
   const action = String(form.get("action") ?? "");
@@ -29,6 +34,7 @@ if (Astro.request.method === "POST") {
     const title = plainText(form.get("title"), 80);
     const slug = slugify(plainText(form.get("slug"), 48) || title);
     const status = form.get("status") === "published" ? "published" : "draft";
+    const homePick = form.get("homePick") === "on";
     if (title.length < 3) error = "Give the collection a title.";
     else {
       const res = await saveCollection(env.DB, user.id, {
@@ -38,8 +44,44 @@ if (Astro.request.method === "POST") {
         description: plainText(form.get("description"), 400),
         intro: plainText(form.get("intro"), COLLECTION_INTRO_MAX).replace(/\r\n?/g, "\n"),
         status,
+        homePick,
       });
       if (!res.ok) error = res.error;
+    }
+  } else if (action === "notify") {
+    const col = await getCollectionForEdit(env.DB, id);
+    if (!col || col.status !== "published") error = "Publish the collection before notifying makers.";
+    else if (!env.EMAIL || !env.EMAIL_FROM) error = "Email service is not configured in this environment.";
+    else {
+      const recipients = await collectionFeaturedMakers(env.DB, id);
+      if (recipients.length === 0) error = "No tool submitters with email addresses in this collection.";
+      else {
+        let sent = 0;
+        let failed = 0;
+        for (const r of recipients) {
+          try {
+            await env.EMAIL.send({
+              from: { name: "Try Something", email: env.EMAIL_FROM },
+              to: r.email,
+              ...collectionFeaturedEmail({
+                collectionTitle: col.title,
+                collectionSlug: col.slug,
+                collectionDescription: col.description,
+                toolName: r.toolName,
+                toolSlug: r.toolSlug,
+                note: r.note,
+                made: r.made,
+              }),
+            });
+            sent++;
+          } catch (err) {
+            failed++;
+            console.error("collection featured email failed", r.toolSlug, err);
+          }
+        }
+        await recordCollectionNotify(env.DB, id, user.id, `Sent ${sent}/${recipients.length} maker notices${failed ? ` (${failed} failed)` : ""}`);
+        return Astro.redirect(`/admin/collections/${id}?notified=${sent}&total=${recipients.length}`, 303);
+      }
     }
   } else if (action === "add") {
     // Accept a full tool URL or just the slug.
@@ -56,7 +98,14 @@ if (Astro.request.method === "POST") {
   if (!error) return Astro.redirect(`/admin/collections/${id}`, 303);
   Astro.response.status = 400;
 }
-const c = await getCollectionForEdit(env.DB, id);
+const notified = Astro.url.searchParams.get("notified");
+const totalNotified = Astro.url.searchParams.get("total");
+if (notified !== null) notice = `Sent featured notices to ${notified}${totalNotified ? ` of ${totalNotified}` : ""} maker${notified === "1" ? "" : "s"}.`;
+const [c, makers, lastNotified] = await Promise.all([
+  getCollectionForEdit(env.DB, id),
+  collectionFeaturedMakers(env.DB, id),
+  collectionLastNotified(env.DB, id),
+]);
 if (!c) return Astro.rewrite("/404");
 ---
 <Base title={`Edit ${c.title}`} noindex>
@@ -64,6 +113,7 @@ if (!c) return Astro.rewrite("/404");
     <p class="eyebrow"><a href="/admin/collections">Collections</a></p>
     <h1 class="page-title">{c.title}</h1>
     <AdminNav current="collections" />
+    {notice && <p class="notice notice-success" role="status">{notice}</p>}
     {error && <p class="form-error" role="alert">{error}</p>}
     <div class="split">
       <div>
@@ -109,32 +159,50 @@ if (!c) return Astro.rewrite("/404");
           <button class="btn btn-dark" name="action" value="add"><Icon name="plus" />Add tool</button>
         </form>
       </div>
-      <form method="post" class="form form-section split-side">
-        <div class="field">
-          <label for="ctitle">Title</label>
-          <input id="ctitle" name="title" type="text" maxlength="80" required value={c.title} />
-        </div>
-        <div class="field">
-          <label for="slug">Page address</label>
-          <div class="input-prefix"><span aria-hidden="true">/collections/</span><input id="slug" name="slug" type="text" maxlength="48" value={c.slug} /></div>
-        </div>
-        <div class="field">
-          <label for="description">Description</label>
-          <textarea id="description" name="description" rows="3" maxlength="400">{c.description}</textarea>
-        </div>
-        <div class="field">
-          <label for="intro">Intro <span class="muted">(optional)</span></label>
-          <textarea id="intro" name="intro" rows="8" maxlength={COLLECTION_INTRO_MAX} aria-describedby="intro-hint">{c.intro}</textarea>
-          <p class="hint" id="intro-hint">A few sentences under the description: who the set is for and how it was picked. A blank line starts a new paragraph.</p>
-        </div>
-        <fieldset class="field">
-          <legend>Visibility</legend>
-          <label class="radio"><input type="radio" name="status" value="draft" checked={c.status === "draft"} /> Draft (only editors see it)</label>
-          <label class="radio"><input type="radio" name="status" value="published" checked={c.status === "published"} /> Published</label>
-        </fieldset>
-        <button class="btn btn-dark" name="action" value="save">Save collection</button>
-        {c.status === "published" && <a class="link-btn" href={`/collections/${c.slug}`}>View public page <Icon name="arrow" /></a>}
-      </form>
+      <div class="split-side">
+        <form method="post" class="form form-section">
+          <div class="field">
+            <label for="ctitle">Title</label>
+            <input id="ctitle" name="title" type="text" maxlength="80" required value={c.title} />
+          </div>
+          <div class="field">
+            <label for="slug">Page address</label>
+            <div class="input-prefix"><span aria-hidden="true">/collections/</span><input id="slug" name="slug" type="text" maxlength="48" value={c.slug} /></div>
+          </div>
+          <div class="field">
+            <label for="description">Description</label>
+            <textarea id="description" name="description" rows="3" maxlength="400">{c.description}</textarea>
+          </div>
+          <div class="field">
+            <label for="intro">Intro <span class="muted">(optional)</span></label>
+            <textarea id="intro" name="intro" rows="8" maxlength={COLLECTION_INTRO_MAX} aria-describedby="intro-hint">{c.intro}</textarea>
+            <p class="hint" id="intro-hint">A few sentences under the description: who the set is for and how it was picked. A blank line starts a new paragraph.</p>
+          </div>
+          <fieldset class="field">
+            <legend>Visibility</legend>
+            <label class="radio"><input type="radio" name="status" value="draft" checked={c.status === "draft"} /> Draft (only editors see it)</label>
+            <label class="radio"><input type="radio" name="status" value="published" checked={c.status === "published"} /> Published</label>
+          </fieldset>
+          <label class="check"><input type="checkbox" name="homePick" checked={Boolean(c.home_pick)} /> Pin as Home Picks (keeps this set on the home page)</label>
+          <button class="btn btn-dark" name="action" value="save">Save collection</button>
+          {c.status === "published" && <a class="link-btn" href={`/collections/${c.slug}`}>View public page <Icon name="arrow" /></a>}
+        </form>
+        {c.status === "published" && (
+          <form method="post" class="form form-section">
+            <h2 class="section-heading">Notify featured makers</h2>
+            <p class="hint">Send a short email with the collection share card to submitters in this set so they can share it with their readers.</p>
+            {makers.length > 0 ? (
+              <p class="small-note"><strong>{makers.length}</strong> {makers.length === 1 ? "recipient" : "recipients"}: {makers.map((m) => m.toolName).join(", ")}.</p>
+            ) : (
+              <p class="muted small-note">No submitter email addresses found for the tools in this collection.</p>
+            )}
+            {lastNotified && (
+              <p class="muted small-note">Last notified: {lastNotified.created_at.replace("T", " ").slice(0, 16)} UTC{lastNotified.reason ? ` (${lastNotified.reason})` : ""}.</p>
+            )}
+            <button class="btn" name="action" value="notify" disabled={makers.length === 0}><Icon name="mail" />Email featured makers</button>
+          </form>
+        )}
+      </div>
     </div>
   </div>
 </Base>
